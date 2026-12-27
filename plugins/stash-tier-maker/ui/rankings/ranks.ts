@@ -1,5 +1,6 @@
 import { rpc } from '../api';
 import type { Kind, Tier } from '../model';
+import { matching } from '../views/matching';
 
 export type Subject = { kind: Kind; item: string };
 // One list holding the item. All has no name.
@@ -15,8 +16,26 @@ export type Placement = {
   rev: number;
   tiers: Tier[];
   lists: ListRank[];
-  choices: { id: string; name: string }[];
+  choices: { id: string; name: string; filters?: any }[];
 };
 
-export const readRank = (subject: Subject, signal: AbortSignal): Promise<Placement> =>
-  rpc({ op: 'rankContext', ...subject }, signal);
+async function listMatches({ kind, item }: Subject, filters: any, signal: AbortSignal) {
+  if (!filters || !Object.keys(filters).length) return true;
+  // Only scenes can be narrowed to one ID in the query itself.
+  const only: any = { id: { modifier: 'EQUALS', value: Number(item) } };
+  if (filters.base && Object.keys(filters.base).length) only.AND = filters.base;
+  const narrowed = kind === 'scenes' ? { ...filters, base: only } : filters;
+  try {
+    return (await matching(kind, narrowed, signal)).ids.has(item);
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return true; // A list that cannot be checked stays available.
+  }
+}
+
+export async function readRank(subject: Subject, signal: AbortSignal): Promise<Placement> {
+  const placement: Placement = await rpc({ op: 'rankContext', ...subject }, signal);
+  const choices = placement.choices || [];
+  const matches = await Promise.all(choices.map((x) => listMatches(subject, x.filters, signal)));
+  return { ...placement, choices: choices.filter((_, i) => matches[i]) };
+}

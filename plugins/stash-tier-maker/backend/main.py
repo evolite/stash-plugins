@@ -402,7 +402,7 @@ class Store:
         rev, tiers = self.tiers(kind)
         lists = self.rankings(kind)
         names = {row["id"]: row for row in self.query(
-            "SELECT id,name,folder FROM views WHERE kind=? ORDER BY name COLLATE NOCASE", kind)}
+            "SELECT id,name,folder,filters FROM views WHERE kind=? ORDER BY name COLLATE NOCASE", kind)}
         folders = {row["id"]: row for row in self.query("SELECT * FROM folders WHERE kind=?", kind)}
         found = []
         rows = self.overall(kind, tiers)["rows"]
@@ -422,8 +422,9 @@ class Store:
                     found.append(dict(id=view, tier=row[3], rank=index + 1, population=len(rows),
                                       name=listed["name"], folder=" / ".join(path)))
                     break
-        # A detail page can place its item on any list.
-        choices = [dict(id=view, name=listed["name"]) for view, listed in names.items()]
+        # The page narrows these to the lists whose filters match the item.
+        choices = [dict(id=view, name=listed["name"], filters=json.loads(listed["filters"]))
+                   for view, listed in names.items()]
         return dict(rev=rev, tiers=tiers, lists=found, choices=choices)
 
     def inactive(self, kind, view=None):

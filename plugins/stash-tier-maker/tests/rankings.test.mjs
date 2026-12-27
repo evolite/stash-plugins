@@ -8,13 +8,13 @@ const subject = { kind: 'scenes', item: '6' };
 const noop = () => {};
 
 test('a detail page reads every list an item is on with one lookup', async () => {
-  const context = { rev: 2, tiers: [{ id: 'S' }], lists: [{ id: 'all', tier: 'S', rank: 1, population: 4 }] };
+  const context = { rev: 2, tiers: [{ id: 'S' }], lists: [{ id: 'all', tier: 'S', rank: 1, population: 4 }], choices: [] };
   const calls = [];
   const ui = app(async (_, init) => {
     calls.push(JSON.parse(init.body).variables.args);
     return reply({ runPluginOperation: context });
   });
-  assert.deepEqual(await ui.readRank(subject, signal()), context);
+  assert.deepEqual(JSON.parse(JSON.stringify(await ui.readRank(subject, signal()))), context);
   assert.deepEqual(calls, [{ op: 'rankContext', kind: 'scenes', item: '6' }]);
 });
 

@@ -20,7 +20,7 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
   const { choices } = placement;
   const view = choices.some((x) => x.id === picked)
     ? picked
-    : (placement.lists.find((x) => x.id !== 'all') ?? choices[0])?.id;
+    : (choices.find((x) => placement.lists.some((held) => held.id === x.id)) ?? choices[0])?.id;
   const held = placement.lists.find((x) => x.id === view)?.tier;
   const current = placement.tiers.find((t) => t.id === held);
   const action =
