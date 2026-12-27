@@ -3,7 +3,7 @@ import { score } from '../model';
 import { BoardTile, type Preview } from './BoardTile';
 import type { BoardProps } from './Board';
 import { contrast, type layout } from './layout';
-import { listScore, rankedCount, tierOffset } from './moves';
+import { listScore } from './moves';
 import { changedScore } from './scoreRows';
 import type { useBoardDrag } from './useBoardDrag';
 import type { useBoardGrid } from './useBoardGrid';
@@ -36,14 +36,14 @@ export function BoardRows({
 }: RowProps) {
   const { mark, result, drag, dragging, setDragging } = actions;
   const pending = board.remaining == null;
-  const total = focus ? focus.total : rankedCount(board.tiers, board.rows);
   function tierRow(row: ReturnType<typeof layout>[number], index: number) {
     const { tier, ids, columns, height, shown } = row;
-    const offset = focus ? focus.offset : tierOffset(board.tiers, board.rows, index);
     const indexes = positions[tier.id];
     const held = focus ? 0 : board.rows[tier.id].length;
     const range = held
-      ? score(listScore(offset + held - 1, total)) + '–' + score(listScore(offset, total))
+      ? score(listScore(index, board.tiers.length, held - 1, held)) +
+        '–' +
+        score(listScore(index, board.tiers.length, 0, held))
       : '';
     const on = dragging && mark?.key === tier.id;
     const last = on && mark.slot === ids.length && ids.length > 0 && ids.length % columns === 0;
@@ -94,7 +94,7 @@ export function BoardRows({
           {!ids.length && <span className="tm-empty">{on ? 'Drop here' : ''}</span>}
           {shown.map(({ id, i }) => {
             const position = indexes[i];
-            const estimate = focus ? tier.name : score(listScore(offset + position, total));
+            const estimate = focus ? tier.name : score(listScore(index, board.tiers.length, position, held));
             const change =
               focus && mark?.placement && changedScore(focus, mark.placement, position, tier.value);
             const item = record(id);

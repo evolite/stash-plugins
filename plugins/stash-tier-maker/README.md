@@ -1,6 +1,6 @@
 # Tier Maker for Stash
 
-Rank scenes, performers and studios by dragging native Stash cards into tiers. Every tier list has its own placements, so a scene can be S in one list and C in another. Stash ratings come from where items sit in each list.
+Rank scenes, performers and studios by dragging native Stash cards into tiers. Every tier list has its own placements, so a scene can be S in one list and C in another. Stash ratings come from the tier an item is in and its place inside that tier.
 
 This is a fork of [UnauthorizedWorks/stash-plugins](https://github.com/UnauthorizedWorks/stash-plugins), which keeps one shared ranking and gives each tier a fixed rating range.
 
@@ -60,19 +60,17 @@ Temporary searches include their filter values after `#` in the URL. Anyone with
 
 ## Card badges
 
-Scene, performer and studio cards across Stash show each item's overall standing: a letter for where its combined score ranks among everything scored (S+ top 5%, S next 10%, A next 20%, B next 30%, C next 20%, D last 15%), the score, how far the Stash rating is behind it, and a dot for each list it is on, up to five. Click the badge for its tier and rank in every list. Items on no list show **?**.
+Scene, performer and studio cards across Stash show each item's overall standing: the tier whose band its combined score falls in, the score, how far the Stash rating is behind it, and a dot for each list it is on, up to five. Click the badge for its tier and rank in every list. Items on no list show **?**.
 
 ## Edit tiers and apply ratings
 
 Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind and carry no rating range. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
 
-A list orders its items from the first tier to the last, left to right. Each item's place in that order is a percentile: `(size − position + 0.5) / size`, with the first position counted as 1. Hover over a ranked tile to see its score within that list.
+The tiers split 0–10 evenly, however many there are: with six, the top tier covers 8.3–10, the next 6.7–8.3, and so on. Inside a tier, items run left to right from the top of the band to the bottom: `(tier count − position + 0.5) / tier count` of the way up. Hover over a ranked tile to see its score within that list. Adding or removing a tier moves every band.
 
-An item's Stash rating combines every list it is on. Each list counts in proportion to its size, and five items' worth of middle score (5.0) is mixed in, so a list with a handful of cards can't push a rating to either end:
+An item's Stash rating averages its score from every list it is on, each list counting in proportion to its size.
 
-`rating = (sum of size × percentile + 2.5) / (sum of sizes + 5)`
-
-**Review ratings…** previews those combined ratings, for the current list or for everything ranked. Only confirming the preview writes Stash ratings. Placing an item from its own page writes that item's rating; the others move only when you apply a review.
+**Review ratings…** previews those combined ratings: for everything ranked from **All**, or for just the list or tier you open it from. Only confirming the preview writes Stash ratings. Placing an item from its own page writes that item's rating; the others move only when you apply a review.
 
 A list whose filters use ratings can lose items once new ratings are written: they stay ranked and counted, but the board hides them.
 

@@ -134,7 +134,7 @@ class ReconciliationTest(LibraryFixture):
         self.assertEqual(self.call('cardTiers', ids=['2'])['cards'], {})
         self.assertEqual(list(self.call('cardTiers', ids=['4'])['cards']), ['4'])
         self.assertEqual(self.call('open', view='draft', ids=['4'], signature='filtered')['rows'], result['rows'])
-        self.assertEqual(self.call('setTier', item='5', tier='S')['score'], 38)
+        self.assertEqual(self.call('setTier', item='5', tier='S')['score'], 86)
         self.assertEqual(self.path.read_bytes(), before)
         self.locate.assert_called_once()
 

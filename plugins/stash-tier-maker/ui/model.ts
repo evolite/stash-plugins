@@ -6,7 +6,14 @@ const labels = { scenes: 'Scene', performers: 'Performer', studios: 'Studio' };
 export type Tier = { id: string; name: string; color: string; value?: number };
 export type TierLabel = Pick<Tier, 'name' | 'color'>;
 // A card's standing across every list. Null while nothing on the card's board is ranked.
-export type Standing = { band: string; score: number; lists: number; rank: number; total: number };
+export type Standing = {
+  band: string;
+  color: string;
+  score: number;
+  lists: number;
+  rank: number;
+  total: number;
+};
 export type CardStanding = Standing | 'unranked' | null;
 export type Move = { item: string; tier: string | null; anchor?: string; after?: boolean };
 export type Rows = Record<string, string[]>;

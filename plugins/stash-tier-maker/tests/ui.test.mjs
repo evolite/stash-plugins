@@ -304,13 +304,13 @@ const tiers = [
   { id: 'S', low: 90, name: 'S' },
   { id: 'A', low: 80, name: 'A' },
 ];
-test('list scores spread the whole list from best to worst', () => {
+test('list scores place an item within its tier\'s band', () => {
   assert.deepEqual(
-    [0, 1, 2, 3].map((i) => t.listScore(i, 4)),
-    [88, 63, 38, 13],
+    [0, 1, 2, 3].map((i) => t.listScore(0, 2, i, 4)),
+    [94, 81, 69, 56],
   );
-  assert.equal(t.listScore(0, 1), 50);
-  assert.equal(t.listScore(49999, 50000), 1);
+  assert.equal(t.listScore(0, 1, 0, 1), 50);
+  assert.equal(t.listScore(1, 2, 49999, 50000), 1);
   const board = { tiers, rows: { S: ['4'], A: ['1', '2', '3'] } };
   const scores = { 4: 80, 1: 60, 2: 50, 3: 40, 9: 70 };
   const view = t.proposals(board, new Set(['2']), scores, 'view');

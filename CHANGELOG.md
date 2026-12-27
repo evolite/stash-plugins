@@ -3,7 +3,7 @@
 ### Tier Maker 0.3.0-beta.1
 
 - Every tier list keeps its own placements, so an item can sit in a different tier in each list.
-- Tiers no longer carry rating ranges. A rating now comes from the item's position in every list it is on, weighted by list size.
+- Tiers no longer carry fixed rating ranges: they split 0–10 evenly. A rating now comes from the tier and position in every list an item is on, weighted by list size.
 - Dialogs, buttons, form controls and save messages use Stash's own parts.
 - Review ratings: the list or tier you open it from is what gets written, unrated items can be filled on their own, and the biggest changes come first.
 - Card badges show overall standing across all lists, with a per-list breakdown on click.

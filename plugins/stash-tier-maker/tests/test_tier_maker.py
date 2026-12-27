@@ -70,17 +70,17 @@ class BoardTest(unittest.TestCase):
                          [('all', 'S', 1, 3), (saved, 'F', 2, 2)])
         self.assertEqual(found[1]['name'], 'Films')
 
-    def test_scores_weigh_each_list_by_its_size_and_ignore_tier_names(self):
+    def test_scores_fall_in_tier_bands_weighted_by_list_size(self):
         self.open([1, 2, 3])
         for key, tier in [('1', 'F'), ('2', 'F'), ('3', 'F')]:
             self.call('move', item=key, tier=tier)
-        # (size - index - .5 + 2.5) / (size + 5), whatever tier holds the order.
-        self.assertEqual(self.call('scores')['scores'], {'1': 63, '2': 50, '3': 38})
+        # F is the lowest of six bands, so its items share 0 to 1.7.
+        self.assertEqual(self.call('scores')['scores'], {'1': 14, '2': 8, '3': 3})
         saved = self.call('saveView', name='Pair', filters={})['id']
         self.open([1, 3], saved)
         self.call('move', item='3', tier='S')
         self.call('move', item='1', tier='A')
-        self.assertEqual(self.call('scores')['scores'], {'1': 55, '2': 50, '3': 45})
+        self.assertEqual(self.call('scores')['scores'], {'1': 38, '2': 8, '3': 38})
 
     def test_an_order_within_one_tier_changes_the_score(self):
         self.open([1, 2])
@@ -153,9 +153,9 @@ class BoardTest(unittest.TestCase):
             cards = found['cards']
             self.assertTrue(found['ranked'])
             self.assertEqual(set(cards), {'1', '2', '20'})
-            self.assertEqual((cards['1']['band'], cards['1']['lists'], cards['1']['rank'], cards['1']['total']), ('S+', 2, 1, 20))
-            self.assertEqual((cards['2']['band'], cards['2']['lists']), ('S', 1))
-            self.assertEqual(cards['20']['band'], 'D')
+            self.assertEqual((cards['1']['band'], cards['1']['lists'], cards['1']['rank'], cards['1']['total']), ('S', 2, 1, 20))
+            self.assertEqual((cards['2']['band'], cards['2']['lists']), ('A', 1))
+            self.assertEqual(cards['20']['band'], 'A')
             self.assertEqual(cards['20']['score'], self.call('scores')['scores']['20'])
             for bad in [[], [0], ['2x'], '1', None, [1] * 501]:
                 with self.assertRaises(ValueError):

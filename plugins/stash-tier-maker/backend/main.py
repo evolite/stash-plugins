@@ -17,10 +17,6 @@ BATCH = 25
 GAP = 1 << 32
 # A combined score leans toward the middle by this many items, so a list with a
 # handful of cards cannot push a rating to either end.
-PRIOR = 5
-# The overall letter on a card: the share of scored items, from the top, that
-# each band reaches.
-BANDS = (("S+", .05), ("S", .15), ("A", .35), ("B", .65), ("C", .85), ("D", 1))
 COMMON_SORTS = {"o_counter", "play_count", "play_duration", "rating", "created_at"}
 SORTS = {
     "scenes": COMMON_SORTS | {"title", "date", "last_played_at"},
@@ -307,32 +303,42 @@ class Store:
         return lists
 
     def scores(self, kind, lists=None):
-        """rating100 per item: its place in each list, weighted by list size."""
+        """rating100 per item."""
+        return {key: rating(share) for key, share in self.shares(kind, lists).items()}
+
+    def shares(self, kind, lists=None):
+        """Each item's share of the 0–1 scale. The tiers split it evenly, however
+        many there are; an item's place in its tier picks the point in that band."""
+        levels = len(self.tiers(kind)[1])
         totals = {}
         for rows in (self.rankings(kind) if lists is None else lists).values():
-            size = len(rows)
-            for index, row in enumerate(rows):
-                total = totals.setdefault(row[2], [0, 0])
-                # size × the item's percentile within this list
-                total[0] += size - index - 0.5
-                total[1] += size
-        return {key: rating((points + PRIOR / 2) / (weight + PRIOR))
-                for key, (points, weight) in totals.items()}
+            held = Counter(row[0] for row in rows)
+            start = {level: i for i, level in reversed(list(enumerate(row[0] for row in rows)))}
+            for index, (level, _, key, _) in enumerate(rows):
+                within = (held[level] - (index - start[level]) - 0.5) / held[level]
+                total = totals.setdefault(key, [0, 0])
+                # A bigger list says more about where an item belongs.
+                total[0] += len(rows) * ((levels - 1 - level + within) / levels)
+                total[1] += len(rows)
+        return {key: points / weight for key, (points, weight) in totals.items()}
 
     def card_tiers(self, kind, ids):
         """Each card's standing by combined score among everything scored."""
         need(isinstance(ids, list) and 1 <= len(ids) <= 500, "Expected 1–500 card IDs.")
         keys = {item(key) for key in ids}
         lists = self.rankings(kind)
-        scores = self.scores(kind, lists)
+        shares = self.shares(kind, lists)
+        scores = {key: rating(share) for key, share in shares.items()}
+        tiers = self.tiers(kind)[1]
         counts = Counter(row[2] for rows in lists.values() for row in rows if row[2] in keys)
         ordered = sorted(-value for value in scores.values())
         cards = {}
         for key in keys & scores.keys():
             higher = bisect_left(ordered, -scores[key])
-            share = higher / len(ordered)
+            # The tier whose band the combined score falls in.
+            tier = tiers[len(tiers) - 1 - int(shares[key] * len(tiers))]
             cards[key] = dict(score=scores[key], lists=counts[key],
-                              band=next(name for name, reach in BANDS if share < reach),
+                              band=tier["name"], color=tier["color"],
                               rank=higher + 1, total=len(ordered))
         return dict(ranked=bool(scores), cards=cards)
 

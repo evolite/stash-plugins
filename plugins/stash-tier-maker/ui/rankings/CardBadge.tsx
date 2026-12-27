@@ -3,7 +3,6 @@ import { icon } from '../controls';
 import { contrast } from '../board/layout';
 import { score, type CardStanding, type Kind } from '../model';
 import { rankPath } from '../views/navigation';
-import { bandColor } from './bands';
 import { cardTiers } from './cardTiers';
 import type { ListRank } from './ranks';
 import { useRankings } from './useRankings';
@@ -67,7 +66,10 @@ export function CardBadge({ kind, id, rating100 }: Props) {
         aria-label={summary}
         onClick={swallow}
       >
-        <span className="tm-card-band" style={ranked && { backgroundColor: bandColor(ranked.band) }}>
+        <span
+          className="tm-card-band"
+          style={ranked && { backgroundColor: ranked.color, color: contrast(ranked.color) }}
+        >
           {ranked ? ranked.band : '?'}
         </span>
         <span className="tm-card-score">
