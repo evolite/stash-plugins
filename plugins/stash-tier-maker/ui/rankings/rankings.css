@@ -17,19 +17,103 @@
   text-overflow: ellipsis;
 }
 
-/* Leave the rating ribbon, favorites and video controls clickable. */
-.thumbnail-section .tm-tier-badge {
+/* One corner of the thumbnail; the rating ribbon and the rest stay clickable. */
+.tm-card-badge {
   position: absolute;
+  z-index: 2;
   left: 0.45rem;
   bottom: 0.6rem;
-  max-width: 44%;
-  box-shadow: 0 1px 4px #0007;
-  pointer-events: none;
+  display: flex;
+  align-items: stretch;
+  min-height: 2.5rem;
+  padding: 0;
+  overflow: hidden;
 }
 
-.scene-card-link .tm-tier-badge {
+.scene-card-link .tm-card-badge {
   bottom: 1.15rem;
-  max-width: min(44%, max(1.65em, 100% - 8rem));
+}
+
+.tm-card-badge.tm-unranked {
+  border: 1px dashed;
+  opacity: 0.75;
+}
+
+.tm-card-band {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  padding: 0 0.3rem;
+  color: #17232d;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.tm-unranked .tm-card-band {
+  color: inherit;
+}
+
+.tm-card-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 0.55rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tm-card-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.tm-card-pips i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+}
+
+.tm-card-pips i.tm-on {
+  opacity: 1;
+}
+
+.tm-card-breakdown.popover {
+  width: 20rem;
+  max-width: calc(100vw - 16px);
+}
+
+.tm-card-breakdown .list-group {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* Stash darkens popovers but not list groups. */
+.tm-card-breakdown .list-group-item {
+  border-color: rgb(255 255 255 / 15%);
+  background-color: transparent;
+  color: inherit;
+}
+
+.tm-card-breakdown .list-group-item-action:hover {
+  background-color: rgb(255 255 255 / 8%);
+  text-decoration: none;
+}
+
+.tm-card-list {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tm-card-list .progress {
+  height: 4px;
+  margin-top: 4px;
 }
 
 .tm-detail-rank {

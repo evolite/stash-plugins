@@ -58,6 +58,10 @@ The browser remembers whether you hid the sidebar and which folders you collapse
 
 Temporary searches include their filter values after `#` in the URL. Anyone with the link can read those values. Save the tier list to get a shorter URL containing only the board type and tier list ID.
 
+## Card badges
+
+Scene, performer and studio cards across Stash show each item's overall standing: a letter for where its combined score ranks among everything scored (S+ top 5%, S next 10%, A next 20%, B next 30%, C next 20%, D last 15%), the score, how far the Stash rating is behind it, and a dot for each list it is on, up to five. Click the badge for its tier and rank in every list. Items on no list show **?**.
+
 ## Edit tiers and apply ratings
 
 Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind and carry no rating range. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.

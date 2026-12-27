@@ -74,12 +74,14 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
         api.ReactDOM.createPortal(
           <Fragment>
             {lists.length > 0 && (
-              <select
-                className="form-control form-control-sm input-control tm-tier-list"
+              <api.libraries.Bootstrap.Form.Control
+                as="select"
+                size="sm"
+                className="input-control tm-tier-list"
                 aria-label="Tier list"
                 value={view}
                 disabled={saving}
-                onChange={(e) => pick(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => pick(e.target.value)}
               >
                 <option value="all">{'All ' + kind}</option>
                 {lists.map((x) => (
@@ -87,7 +89,7 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
                     {x.name}
                   </option>
                 ))}
-              </select>
+              </api.libraries.Bootstrap.Form.Control>
             )}
             <TierMenu
               id={'tm-tier-' + kind + '-' + item}

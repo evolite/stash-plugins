@@ -1,7 +1,7 @@
 import { rpc } from '../api';
-import type { Kind, TierLabel } from '../model';
+import type { CardStanding, Kind, Standing } from '../model';
 
-type Card = { id: string; show: (tier?: TierLabel) => void };
+type Card = { id: string; show: (standing: CardStanding) => void };
 
 // Coalesce cards from the same render. Keep subscriptions only while the
 // cards are mounted, with no board snapshot or cross-page cache.
@@ -23,15 +23,15 @@ export function cardTiers(kind: Kind) {
     const controller = new AbortController();
     request = controller;
     try {
-      const { tiers }: { tiers: (TierLabel & { ids: string[] })[] } = await rpc(
+      const { ranked, cards: found }: { ranked: boolean; cards: Record<string, Standing> } = await rpc(
         { op: 'cardTiers', kind, ids: [...batch.keys()] },
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      const labels = new Map<string, TierLabel>();
-      for (const { ids, ...tier } of tiers) for (const id of ids) labels.set(id, tier);
-      for (const [id, cards] of batch)
-        for (const card of cards) if (active.has(card)) card.show(labels.get(id));
+      for (const [id, cards] of batch) {
+        const standing = found[id] ?? (ranked ? 'unranked' : null);
+        for (const card of cards) if (active.has(card)) card.show(standing);
+      }
     } catch (error) {
       if (!controller.signal.aborted) console.warn('[Tier Maker] Card tiers unavailable', error);
     } finally {

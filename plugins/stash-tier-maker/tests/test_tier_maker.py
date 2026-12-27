@@ -137,21 +137,29 @@ class BoardTest(unittest.TestCase):
         self.addCleanup(again.db.close)
         self.assertEqual(again.ordered('scenes', 'all', 'S'), ['1'])
 
-    def test_card_tiers_show_all_or_the_biggest_list_and_never_change_a_board(self):
+    def test_cards_show_their_standing_among_everything_scored(self):
+        self.assertEqual(self.call('cardTiers', ids=['1']), dict(ranked=False, cards={}))
         saved = self.call('saveView', name='Films', filters={})['id']
-        self.open([1, 2, 3])
-        self.call('move', item='1', tier='A')
-        self.open([1, 2, 3], saved)
-        self.call('move', item='1', tier='B')
-        self.call('move', item='2', tier='C')
+        ids = list(range(1, 21))
+        self.open(ids)
+        for key in ids:
+            self.call('move', item=key, tier='A')
+        self.open(ids, saved)
+        self.call('move', item='1', tier='S')
         before = list(self.store.db.iterdump())
         self.store.db.execute('PRAGMA query_only=ON')
         try:
-            batch = self.call('cardTiers', ids=['1', 1, 2, 44])['tiers']
-            self.assertEqual([(t['name'], t['ids']) for t in batch], [('A', ['1']), ('C', ['2'])])
-            for ids in [[], [0], ['2x'], '1', None, [1] * 501]:
+            found = self.call('cardTiers', ids=['1', 1, 2, 20, 44])
+            cards = found['cards']
+            self.assertTrue(found['ranked'])
+            self.assertEqual(set(cards), {'1', '2', '20'})
+            self.assertEqual((cards['1']['band'], cards['1']['lists'], cards['1']['rank'], cards['1']['total']), ('S+', 2, 1, 20))
+            self.assertEqual((cards['2']['band'], cards['2']['lists']), ('S', 1))
+            self.assertEqual(cards['20']['band'], 'D')
+            self.assertEqual(cards['20']['score'], self.call('scores')['scores']['20'])
+            for bad in [[], [0], ['2x'], '1', None, [1] * 501]:
                 with self.assertRaises(ValueError):
-                    self.call('cardTiers', ids=ids)
+                    self.call('cardTiers', ids=bad)
         finally:
             self.store.db.execute('PRAGMA query_only=OFF')
         self.assertEqual(list(self.store.db.iterdump()), before)

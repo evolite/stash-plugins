@@ -6,6 +6,8 @@ import re
 import sqlite3
 import threading
 import uuid
+from bisect import bisect_left
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
@@ -16,6 +18,9 @@ GAP = 1 << 32
 # A combined score leans toward the middle by this many items, so a list with a
 # handful of cards cannot push a rating to either end.
 PRIOR = 5
+# The overall letter on a card: the share of scored items, from the top, that
+# each band reaches.
+BANDS = (("S+", .05), ("S", .15), ("A", .35), ("B", .65), ("C", .85), ("D", 1))
 COMMON_SORTS = {"o_counter", "play_count", "play_duration", "rating", "created_at"}
 SORTS = {
     "scenes": COMMON_SORTS | {"title", "date", "last_played_at"},
@@ -315,26 +320,21 @@ class Store:
                 for key, (points, weight) in totals.items()}
 
     def card_tiers(self, kind, ids):
+        """Each card's standing by combined score among everything scored."""
         need(isinstance(ids, list) and 1 <= len(ids) <= 500, "Expected 1–500 card IDs.")
-        keys = [item(key) for key in ids]
-        markers = ",".join("?" for _ in keys)
-        # One badge per card: All, or else the biggest list that holds the item.
-        found = {}
-        for key, view, tier in self.query(
-                f"SELECT item,view,tier FROM active_placements WHERE kind=? AND item IN ({markers}) "
-                "AND view NOT IN (SELECT view FROM unpruned)", kind, *keys):
-            found.setdefault(key, {})[view] = tier
-        if not found:
-            return dict(tiers=[])
-        sizes = {}
-        if any("all" not in lists for lists in found.values()):
-            sizes = dict(self.query("SELECT view,COUNT(*) FROM active_placements WHERE kind=? GROUP BY view", kind))
-        groups = {}
-        for key, lists in found.items():
-            view = "all" if "all" in lists else max(lists, key=lambda v: (sizes[v], v))
-            groups.setdefault(lists[view], []).append(key)
-        return dict(tiers=[dict(name=t["name"], color=t["color"], ids=groups[t["id"]])
-                           for t in self.tiers(kind)[1] if t["id"] in groups])
+        keys = {item(key) for key in ids}
+        lists = self.rankings(kind)
+        scores = self.scores(kind, lists)
+        counts = Counter(row[2] for rows in lists.values() for row in rows if row[2] in keys)
+        ordered = sorted(-value for value in scores.values())
+        cards = {}
+        for key in keys & scores.keys():
+            higher = bisect_left(ordered, -scores[key])
+            share = higher / len(ordered)
+            cards[key] = dict(score=scores[key], lists=counts[key],
+                              band=next(name for name, reach in BANDS if share < reach),
+                              rank=higher + 1, total=len(ordered))
+        return dict(ranked=bool(scores), cards=cards)
 
     def rank_context(self, kind, key):
         rev, tiers = self.tiers(kind)
