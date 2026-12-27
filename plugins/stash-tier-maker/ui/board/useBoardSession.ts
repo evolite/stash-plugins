@@ -28,6 +28,8 @@ export type SessionOptions = {
 
 export function useBoardSession({ selection, home, history, library, setLibrary }: SessionOptions) {
   const { kind, view, filters, target } = selection;
+  // A draft filters the list it was edited from, and ranks on that list.
+  const list = view === 'draft' ? selection.edited || 'all' : view;
   const [board, setBoard] = useState(null),
     [matches, setMatches] = useState({ ids: new Set<string>(), playTimes: null });
   const eligible = matches.ids;
@@ -108,6 +110,7 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
           op: 'open',
           kind,
           view,
+          list,
           order,
           ids: [...pool.ids],
           signature: filterKey(query),
@@ -181,7 +184,7 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
       .then(async () => {
         if (run !== epoch.current) return;
         const base = confirmed.current;
-        const request: any = { ...args, kind, view, op, rev: base.rev, generation: base.generation };
+        const request: any = { ...args, kind, view, list, op, rev: base.rev, generation: base.generation };
         let pool;
         if (op === 'next' || op === 'sort' || op === 'unskip') {
           request.order = op === 'sort' ? args.order : base.order || '';

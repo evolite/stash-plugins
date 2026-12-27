@@ -1,5 +1,5 @@
 import { score, type Move, type Rows, type Tier } from '../model';
-import { rating, tierHigh } from './moves';
+import { listScore, rankedCount, tierOffset } from './moves';
 
 export type Ranking = { tiers: Tier[]; rows: Rows };
 export const stripHeight = 36;
@@ -9,7 +9,8 @@ export function tierFocus(board: Ranking, tier: Tier) {
   return {
     tier,
     ids: board.rows[tier.id],
-    high: tierHigh(board.tiers, index),
+    offset: tierOffset(board.tiers, board.rows, index),
+    total: rankedCount(board.tiers, board.rows),
     above: board.tiers[index - 1],
     below: board.tiers[index + 1],
   };
@@ -18,7 +19,7 @@ export function tierFocus(board: Ranking, tier: Tier) {
 export type TierFocus = ReturnType<typeof tierFocus>;
 
 // These labels exist only in the grid. Scores and moves always use the real tier.
-export function scoreRows({ tier, ids, high }: TierFocus, visible: Set<string>, full = false) {
+export function scoreRows({ tier, ids, offset, total }: TierFocus, visible: Set<string>, full = false) {
   const tiers: Tier[] = [],
     rows: Rows = {},
     positions: Record<string, number[]> = {};
@@ -27,10 +28,10 @@ export function scoreRows({ tier, ids, high }: TierFocus, visible: Set<string>, 
     // Full tier adds reference tiles without expanding the list's membership.
     if (visible.has(id)) count++;
     else if (!full) return;
-    const value = rating(high, tier.low, index, ids.length);
+    const value = listScore(offset + index, total);
     const key = 'score-' + value;
     if (!rows[key]) {
-      tiers.push({ id: key, name: score(value), color: tier.color, low: value });
+      tiers.push({ id: key, name: score(value), color: tier.color, value });
       rows[key] = [];
       positions[key] = [];
     }
@@ -51,7 +52,7 @@ export type Placement = {
 // Removing the source shifts every gap beyond it one place left. At either
 // extreme, bring the marker one card inward if the gap would miss this score.
 export function scoreDrop(focus: TierFocus, positions: number[], from: number, gap: number): Placement {
-  const { tier, ids, high } = focus;
+  const { tier, ids, offset, total } = focus;
   const last = positions.length - 1;
   const firstGap = from < positions[0] ? 1 : 0;
   const lastGap = from > positions[last] ? last : positions.length;
@@ -67,20 +68,20 @@ export function scoreDrop(focus: TierFocus, positions: number[], from: number, g
     from,
     to,
     slot,
-    value: rating(high, tier.low, to, ids.length),
+    value: listScore(offset + to, total),
   };
 }
 
+// Crossing into a neighbor keeps the list's size, so only the order changes.
 export function adjacentDrop(board: Ranking, focus: TierFocus, from: number, up: boolean): Placement {
   const destination = up ? focus.above : focus.below;
   const row = board.rows[destination.id];
   const to = up ? row.length : 0;
-  const high = tierHigh(board.tiers, board.tiers.indexOf(destination));
   return {
     move: { item: focus.ids[from], tier: destination.id, ...(!up && row.length && { anchor: row[0] }) },
     from,
     to,
-    value: rating(high, destination.low, to, row.length + 1),
+    value: listScore(focus.offset + (up ? 0 : focus.ids.length - 1), focus.total),
   };
 }
 
@@ -89,8 +90,9 @@ export function changedScore(focus: TierFocus, placement: Placement, index: numb
   const { from, to, move } = placement;
   if (index === from) return;
   const leaving = move.tier !== focus.tier.id;
+  const up = move.tier === focus.above?.id;
   const shifted = index - Number(index > from);
-  const next = shifted + Number(!leaving && shifted >= to);
-  const value = rating(focus.high, focus.tier.low, next, focus.ids.length - Number(leaving));
+  const next = shifted + Number(leaving ? up : shifted >= to);
+  const value = listScore(focus.offset + next, focus.total);
   if (value !== current) return value;
 }

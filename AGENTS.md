@@ -12,7 +12,7 @@
 - Follow Stash's theme, including custom themes. Reuse the shared palette and native controls. Keep Tier Maker's alternating dark gray and gray board rows, contrasting candidate tray and user-selected tier colors.
 - Keep the UI compact. Omit redundant headings, helper text and empty-state messages when the remaining controls are self-explanatory. Check desktop and mobile layouts, keyboard navigation, and both numeric and star ratings.
 - Tier Maker and Completionist must work independently. Keep rankings, tier badges and placement logic in Tier Maker. Leave browsing cards read-only and keep the “Open in Tier Maker” shortcut off Stash pages.
-- Show actual placements on cards and detail pages. Keep rankings as inline pills. The detail picker appends to the chosen tier and updates only that item's Stash rating. Undo and removal leave ratings alone. Board moves keep rating writes in the explicit Review ratings flow.
+- Show actual placements on cards and detail pages. Keep rankings as inline pills. Each tier list keeps its own placements, and tiers carry no rating range: a rating combines the item's position in every list (see the Tier Maker README). The detail picker appends to the chosen tier and updates only that item's Stash rating. Undo and removal leave ratings alone. Board moves keep rating writes in the explicit Review ratings flow.
 
 ## Releases
 

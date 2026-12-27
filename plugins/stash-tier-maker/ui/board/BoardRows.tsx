@@ -3,7 +3,7 @@ import { score } from '../model';
 import { BoardTile, type Preview } from './BoardTile';
 import type { BoardProps } from './Board';
 import { contrast, type layout } from './layout';
-import { rating, tierHigh } from './moves';
+import { listScore, rankedCount, tierOffset } from './moves';
 import { changedScore } from './scoreRows';
 import type { useBoardDrag } from './useBoardDrag';
 import type { useBoardGrid } from './useBoardGrid';
@@ -36,11 +36,15 @@ export function BoardRows({
 }: RowProps) {
   const { mark, result, drag, dragging, setDragging } = actions;
   const pending = board.remaining == null;
+  const total = focus ? focus.total : rankedCount(board.tiers, board.rows);
   function tierRow(row: ReturnType<typeof layout>[number], index: number) {
     const { tier, ids, columns, height, shown } = row;
-    const high = focus ? focus.high : tierHigh(board.tiers, index);
+    const offset = focus ? focus.offset : tierOffset(board.tiers, board.rows, index);
     const indexes = positions[tier.id];
-    const range = score(tier.low) + '–' + score(high);
+    const held = focus ? 0 : board.rows[tier.id].length;
+    const range = held
+      ? score(listScore(offset + held - 1, total)) + '–' + score(listScore(offset, total))
+      : '';
     const on = dragging && mark?.key === tier.id;
     const last = on && mark.slot === ids.length && ids.length > 0 && ids.length % columns === 0;
     const open = enter && ids.length > 0;
@@ -53,8 +57,8 @@ export function BoardRows({
           (indexes[0] + 1).toLocaleString() +
           (ids.length > 1 ? '–' + (indexes.at(-1) + 1).toLocaleString() : ''));
     const title = focus
-      ? 'Proposed rating ' + tier.name + ', ' + rankRange
-      : (open ? 'Rank within ' : '') + tier.name + ', ' + range;
+      ? 'Score in this list ' + tier.name + ', ' + rankRange
+      : (open ? 'Rank within ' : '') + tier.name + (range && ', ' + range);
     return (
       <section
         key={tier.id}
@@ -90,11 +94,9 @@ export function BoardRows({
           {!ids.length && <span className="tm-empty">{on ? 'Drop here' : ''}</span>}
           {shown.map(({ id, i }) => {
             const position = indexes[i];
-            const estimate = focus
-              ? tier.name
-              : score(rating(high, tier.low, position, board.rows[tier.id].length));
+            const estimate = focus ? tier.name : score(listScore(offset + position, total));
             const change =
-              focus && mark?.placement && changedScore(focus, mark.placement, position, tier.low);
+              focus && mark?.placement && changedScore(focus, mark.placement, position, tier.value);
             const item = record(id);
             return (
               <BoardTile

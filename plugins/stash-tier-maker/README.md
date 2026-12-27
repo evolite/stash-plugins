@@ -1,6 +1,8 @@
 # Tier Maker for Stash
 
-Rank scenes and performers by dragging native Stash cards into tiers. There is one shared scene ranking and one shared performer ranking per installation. Tier lists narrow what you see and keep their own candidate batches.
+Rank scenes, performers and studios by dragging native Stash cards into tiers. Every tier list has its own placements, so a scene can be S in one list and C in another. Stash ratings come from where items sit in each list.
+
+This is a fork of [UnauthorizedWorks/stash-plugins](https://github.com/UnauthorizedWorks/stash-plugins), which keeps one shared ranking and gives each tier a fixed rating range.
 
 ## Install
 
@@ -26,8 +28,8 @@ The main link opens the library. **Scenes** and **Performers** each have their o
 - Drag a candidate by the title bar with the grip. The native card retains normal navigation and preview behavior. The most preferred item goes first, reading left to right and top to bottom. Drop on either side of a thumbnail to insert a card. Scroll near the board edge while dragging, or hover over a colored tier shortcut to jump there.
 - Rows grow with their contents. Only tiles near the viewport are mounted. Use the size slider or collapse the candidate strip for more room.
 - Click a ranked scene or performer to open its native Stash card. It stays open until you click outside it or press **Escape**. Clicking another tile switches the card.
-- Hover over a ranked tile to see its proposed rating, or over a tier label to see its rating range. Keyboard focus shows the same values.
-- Each move saves immediately. Drag a tile back to the strip to unplace it. **Undo** reverses recent moves on the current global ranking, including moves made in other tier lists. A failed or conflicting save stops the queue. Reload to reconcile before continuing.
+- Hover over a ranked tile to see its score in this list, or over a tier label to see the scores it spans. Keyboard focus shows the same values.
+- Each move saves immediately. Drag a tile back to the strip to unplace it. **Undo** reverses recent moves in the current tier list. A failed or conflicting save stops the queue. Reload to reconcile before continuing.
 - Skip individual candidates with the forward icon. **Next 25** defers the rest and draws fresh matches. After the last batch, **Revisit skipped** starts another pass. A tier list resumes its own unfinished batch. Changes to the library enter the pool on refresh and between batches.
 - While the tray is open, Tier Maker preloads one upcoming batch of cards and thumbnails. **Next 25** shows those cards immediately and rechecks Stash in the background. The batch can adjust if the library changed. Preloading alone never advances your saved position.
 - **Undo skip** brings back the last card you skipped. **Previous batch** returns to the cards you left unranked when you advanced. Both actions keep placements intact and exclude items that no longer match. You can step back repeatedly until you start a new pass. Skips from older versions are grouped into batches of up to 25.
@@ -44,7 +46,7 @@ Use **+** to include and **−** to exclude a name. **Any** matches any included
 
 **Save** asks for a name and folder the first time, with an editable suggestion. On an existing tier list, it updates the filters in one click. Use **… → Save as…** to make a copy or **Revert changes** to reopen the saved results. If you leave a modified tier list, choose to save, discard the edits or keep editing.
 
-Tier lists remember their query and candidate progress. Deleting a tier list leaves placements intact. A move in a filtered tier list changes the global order. A card placed before a visible neighbor goes directly before it globally. The last visible position follows the last matching card. An empty row appends to that global tier.
+Tier lists remember their query, placements and candidate progress. **All scenes**, **All performers** and **All studios** are lists too. A new list starts empty. **Save as…** copies the placements that match the new list's filters. Deleting a list deletes its placements and nothing else. An unsaved filter change ranks on the list you were editing.
 
 Click the tier list title above the board to rename it. Press **Enter** or click away to save, or press **Escape** to cancel. Drop a tier list on its section heading, **All scenes** or **All performers** to return it to the top level.
 
@@ -58,11 +60,17 @@ Temporary searches include their filter values after `#` in the URL. Anyone with
 
 ## Edit tiers and apply ratings
 
-Use **Edit tiers** to change labels, colors, order and score cutoffs. The plus button splits the range above that row. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
+Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind and carry no rating range. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
 
-**Review ratings…** previews scores using global positions, even within a filtered tier list. A single item gets the midpoint. The first and last items get the upper and lower bounds. Other scores are spaced evenly and rounded to the closest tenth, with halves rounded up. Tied scores retain exact order inside Tier Maker.
+A list orders its items from the first tier to the last, left to right. Each item's place in that order is a percentile: `(size − position + 0.5) / size`, with the first position counted as 1. Hover over a ranked tile to see its score within that list.
 
-The preview defaults to the current tier list. Choose the whole board or exclude previously rated items if desired. Only confirming the preview writes Stash ratings.
+An item's Stash rating combines every list it is on. Each list counts in proportion to its size, and five items' worth of middle score (5.0) is mixed in, so a list with a handful of cards can't push a rating to either end:
+
+`rating = (sum of size × percentile + 2.5) / (sum of sizes + 5)`
+
+**Review ratings…** previews those combined ratings, for the current list or for everything ranked. Only confirming the preview writes Stash ratings. Placing an item from its own page writes that item's rating; the others move only when you apply a review.
+
+A list whose filters use ratings can lose items once new ratings are written: they stay ranked and counted, but the board hides them.
 
 Tier Maker processes up to 20 changes at a time. It checks the board revision and current Stash ratings before each batch, skips conflicts, then reads back every submitted rating by ID. If verification fails it stops without retrying the write. Stash does not provide an atomic compare-and-set. Avoid simultaneous rating edits in other apps.
 
@@ -70,11 +78,15 @@ Keep the tab open during application. **Stop after this batch** lets any submitt
 
 ## Storage, updates and removal
 
-The plugin owns `data/tier-maker.sqlite3` and possible WAL sidecars. It stores local IDs, order, tiers, recent moves, tier lists and session progress. It reads card metadata through the browser's Stash connection. Restoring into an unrelated Stash library with different IDs is unsupported.
+The plugin owns `data/tier-maker.sqlite3` and possible WAL sidecars. It stores local IDs, each list's order, tiers, recent moves, tier lists and session progress. It reads card metadata through the browser's Stash connection. Restoring into an unrelated Stash library with different IDs is unsupported.
 
 The native relay starts this installation's Python worker on the first request. The worker reuses its SQLite connection over a private Unix socket in `.ipc/`. It exits when Stash stops, the backend changes, or ten idle minutes elapse. A request after a crash starts a fresh worker. The relay never automatically replays a submitted write.
 
 From this plugin’s source directory, run `python3 scripts/backup.py /path/to/stash-tier-maker /path/to/new-backup.sqlite3` for a consistent SQLite snapshot. Keep backups outside the installation. Use **Installed Plugins** for updates while the board is idle.
+
+### Coming from the original Tier Maker
+
+This fork reads the original database. On first start it saves a copy as `data/tier-maker.sqlite3.v1-backup`, keeps the shared ranking as **All**, and gives every saved tier list the placements that match its filters. A list is trimmed to its matches the first time you open it, and doesn't count toward ratings before that. The original plugin can't read the upgraded database.
 
 To migrate from a manual installation, back up the database and move the old plugin directory outside the plugins folder with Stash stopped. Restart Stash and install from the plugin source. To restore, stop Stash and put the backup in a clean `data/` directory as `tier-maker.sqlite3`. Never copy a live `.ipc/` directory.
 

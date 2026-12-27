@@ -1,15 +1,12 @@
 import { ActionButton } from '../controls';
 import { Modal } from '../Modal';
-import { score, type Tier, uid } from '../model';
+import { type Tier, uid } from '../model';
 import { createElement, useState } from '@shared/stash';
 
 export function addTier(tiers: Tier[], i: number) {
-  const high = i ? tiers[i - 1].low - 1 : 100;
-  const cur = tiers[i],
-    low = Math.floor((high + cur.low + 1) / 2);
   return [
     ...tiers.slice(0, i),
-    { name: cur.name + '+', color: cur.color, low, id: uid() },
+    { name: tiers[i].name + '+', color: tiers[i].color, id: uid() },
     ...tiers.slice(i),
   ];
 }
@@ -20,24 +17,16 @@ export function Editor({ board, save, close }: any) {
   const change = (i: number, fields: any) =>
     set(tiers.map((r: Tier, j: number) => (i === j ? { ...r, ...fields } : r)));
   const swap = (i: number, j: number) =>
-    set(tiers.map((t: Tier, k: number) => ({ ...tiers[k === i ? j : k === j ? i : k], low: t.low })));
+    set(tiers.map((_: Tier, k: number) => tiers[k === i ? j : k === j ? i : k]));
   const missing = board.tiers.filter(
     (t: Tier) => board.rows[t.id].length && !tiers.some((v: Tier) => t.id === v.id),
   );
   const valid =
-    tiers.every(
-      (t: Tier, i: number) =>
-        t.name.trim() && Number.isInteger(t.low) && t.low >= 1 && t.low < (i ? tiers[i - 1].low : 101),
-    ) && missing.every((t: Tier) => tiers.some((v: Tier) => v.id === dest[t.id]));
-  function remove(i: number) {
-    const copy = tiers.filter((_: Tier, k: number) => k !== i);
-    if (i === tiers.length - 1) copy[i - 1] = { ...copy[i - 1], low: 1 };
-    set(copy);
-  }
+    tiers.every((t: Tier) => t.name.trim()) &&
+    missing.every((t: Tier) => tiers.some((v: Tier) => v.id === dest[t.id]));
   return (
     <Modal title="Edit tiers" close={close} wide>
       {tiers.map((t: Tier, i: number) => {
-        const high = i ? tiers[i - 1].low - 1 : 100;
         return (
           <div className="tm-edit-tier" key={t.id}>
             <input
@@ -54,22 +43,9 @@ export function Editor({ board, save, close }: any) {
               aria-label={'Tier name ' + (i + 1)}
               maxLength={120}
             />
-            <input
-              className="form-control"
-              value={String(t.low / 10)}
-              onChange={(e) => change(i, { low: Math.round(Number(e.target.value) * 10) })}
-              type="number"
-              step={0.1}
-              min={0.1}
-              max={10}
-              disabled={i === tiers.length - 1}
-              aria-label={'Minimum ' + t.name}
-            />
-            <span>{'– ' + score(high)}</span>
             <ActionButton
               title={'Add above ' + t.name}
               glyph="Plus"
-              disabled={high <= t.low}
               compact
               onClick={() => set(addTier(tiers, i))}
             />
@@ -93,7 +69,7 @@ export function Editor({ board, save, close }: any) {
               className="tm-danger"
               disabled={tiers.length === 1}
               compact
-              onClick={() => remove(i)}
+              onClick={() => set(tiers.filter((_: Tier, k: number) => k !== i))}
             />
           </div>
         );
@@ -114,7 +90,7 @@ export function Editor({ board, save, close }: any) {
           </select>
         </label>
       ))}
-      {!valid && <p role="alert">Check tier names, descending cutoffs and destinations.</p>}
+      {!valid && <p role="alert">Check tier names and destinations.</p>}
       <footer>
         <ActionButton title="Cancel" onClick={close} />
         <ActionButton

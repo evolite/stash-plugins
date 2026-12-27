@@ -1,12 +1,17 @@
 import { type Move, type Rows, type Tier } from '../model';
 
-export function rating(high: number, low: number, index: number, count: number) {
-  return count === 1
-    ? Math.round((high + low) / 2)
-    : Math.round((high * (count - 1) - index * (high - low)) / (count - 1));
+// Where the item at `index` of `count` ranked items falls, as a Stash rating100.
+export function listScore(index: number, count: number) {
+  return Math.max(1, Math.round(((count - index - 0.5) * 100) / count));
 }
 
-export const tierHigh = (tiers: Tier[], i: number) => (i ? tiers[i - 1].low - 1 : 100);
+export const rankedCount = (tiers: Tier[], rows: Rows) =>
+  tiers.reduce((sum, tier) => sum + rows[tier.id].length, 0);
+
+// How many items the list ranks above this tier.
+export const tierOffset = (tiers: Tier[], rows: Rows, index: number) =>
+  rankedCount(tiers.slice(0, index), rows);
+
 export function moveRows(source: Rows, m: Move) {
   const rows = { ...source };
   for (const tier in rows) {

@@ -1,3 +1,4 @@
+import { rpc } from '../api';
 import { ActionButton } from '../controls';
 import { Modal } from '../Modal';
 import { errorText, label, score, type Tier } from '../model';
@@ -26,7 +27,12 @@ export function Ratings({ kind, board, eligible, review, filtered, close }: any)
     setData(null);
     setPage(0);
     setError('');
-    preview(kind, proposals(board, eligible, scope, review), c.signal)
+    rpc({ op: 'scores', kind }, c.signal)
+      .then(async ({ rev, scores, pending }) => {
+        if (rev !== board.rev) throw new Error('The board changed. Reload it before applying ratings.');
+        const found = await preview(kind, proposals(board, eligible, scores, scope, review), c.signal);
+        return { ...found, pending };
+      })
       .then((result) => {
         if (!c.signal.aborted) setData(result);
       })
@@ -137,8 +143,11 @@ export function Ratings({ kind, board, eligible, review, filtered, close }: any)
                 overwrites +
                 (overwrites === 1 ? ' overwrite, ' : ' overwrites, ') +
                 data.missing +
-                ' unavailable. Scores use global tier positions.'}
+                ' unavailable. Each score combines every list the item is on.'}
             </p>
+          )}
+          {data?.pending.length > 0 && (
+            <p role="status">{'Not counted until you open them once: ' + data.pending.join(', ') + '.'}</p>
           )}
           {changes.length > 0 && (
             <table>

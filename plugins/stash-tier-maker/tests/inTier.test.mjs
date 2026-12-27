@@ -3,11 +3,19 @@ import assert from 'node:assert/strict';
 import { app } from './harness.mjs';
 
 const t = app();
-function fixture(count = 200, low = 80) {
+// What the server would score for a board that is the only list.
+function scoresOf({ tiers, rows }) {
+  const ids = tiers.flatMap((tier) => rows[tier.id]);
+  return Object.fromEntries(ids.map((id, i) => [id, t.listScore(i, ids.length)]));
+}
+function proposals(board, eligible, ...args) {
+  return t.proposals(board, eligible, scoresOf(board), ...args);
+}
+function fixture(count = 200) {
   const tiers = [
-    { id: 'up', name: 'Best', low: 90 },
-    { id: 'middle', name: 'A', low },
-    { id: 'down', name: 'Rest', low: 1 },
+    { id: 'up', name: 'Best' },
+    { id: 'middle', name: 'A' },
+    { id: 'down', name: 'Rest' },
   ];
   const ids = Array.from({ length: count }, (_, i) => String(i + 1));
   const rows = { up: ['u'], middle: ids, down: ['d'] };
@@ -16,26 +24,19 @@ function fixture(count = 200, low = 80) {
   return { board, focus, ids, tiers, groups: t.scoreRows(focus, new Set(ids)) };
 }
 
-test('score rows partition the existing order and agree with Review ratings across custom cutoffs', () => {
-  for (const [n, low] of [
-    [0, 80],
-    [1, 80],
-    [3, 51],
-    [200, 80],
-    [5000, 89],
-    [50000, 70],
-  ]) {
-    const { board, focus, ids } = fixture(n, low);
+test('score rows partition the existing order and agree with Review ratings across list sizes', () => {
+  for (const n of [0, 1, 3, 200, 5000, 50000]) {
+    const { board, focus, ids } = fixture(n);
     const eligible = new Set(ids.filter((id) => id !== '8' && id !== '10'));
     const grouped = t.scoreRows(focus, eligible);
-    const proposed = t.proposals(board, eligible, 'view');
+    const proposed = proposals(board, eligible, 'view');
     const actual = [];
     for (const tier of grouped.tiers) {
       const row = grouped.rows[tier.id];
       assert.ok(row.length);
       row.forEach((id, i) => {
         assert.equal(ids[grouped.positions[tier.id][i]], id);
-        actual.push([id, tier.low]);
+        actual.push([id, tier.value]);
       });
     }
     assert.equal(grouped.count, eligible.size);
@@ -49,21 +50,23 @@ test('score rows partition the existing order and agree with Review ratings acro
   }
 });
 
-test('dragging #115 to #90 shifts only intervening items and moves #100 to 8.4', () => {
+test('dragging a card up shifts only the intervening items and rescores them', () => {
   const { board, focus, ids, groups } = fixture();
-  const positions = groups.positions['score-85'];
-  assert.equal(positions[0], 78);
-  assert.equal(positions.at(-1), 99);
-  const p = t.scoreDrop(focus, positions, 114, 11);
+  const value = t.listScore(1 + 89, 202);
+  const positions = groups.positions['score-' + value];
+  const p = t.scoreDrop(focus, positions, 114, positions.indexOf(89));
   assert.equal(p.to, 89);
-  assert.equal(p.value, 85);
+  assert.equal(p.value, value);
   const rows = t.moveRows(board.rows, p.move);
   assert.equal(rows.up, board.rows.up);
   assert.equal(rows.down, board.rows.down);
   assert.deepEqual(rows.middle.slice(89, 92), ['115', '90', '91']);
   assert.equal(rows.middle[100], '100');
-  assert.equal(t.changedScore(focus, p, 99, 85), 84);
-  assert.equal(t.changedScore(focus, p, 89, 85), undefined);
+  for (const i of [88, 89, 99, 113, 115]) {
+    const before = t.listScore(1 + i, 202);
+    const after = t.listScore(1 + rows.middle.indexOf(ids[i]), 202);
+    assert.equal(t.changedScore(focus, p, i, before) ?? before, after);
+  }
   assert.deepEqual(
     rows.middle.filter((id) => id !== '115'),
     ids.filter((id) => id !== '115'),
@@ -81,8 +84,8 @@ test('every gap lands in the indicated score, including singletons, ties and bot
           if (ids[from] === '12') continue;
           const p = t.scoreDrop(focus, positions, from, gap);
           assert.equal(p.move.tier, 'middle');
-          assert.equal(p.value, tier.low);
-          assert.equal(t.rating(89, 80, p.to, n), tier.low);
+          assert.equal(p.value, tier.value);
+          assert.equal(t.listScore(1 + p.to, n + 2), tier.value);
           if (p.to === from) continue;
           const result = t.moveRows(board.rows, p.move);
           assert.equal(result.middle[p.to], ids[from]);
@@ -92,24 +95,28 @@ test('every gap lands in the indicated score, including singletons, ties and bot
     }
   }
   const { focus, groups } = fixture();
-  const positions = groups.positions['score-85'];
-  assert.equal(t.scoreDrop(focus, positions, 114, positions.length).to, 99);
-  assert.equal(t.scoreDrop(focus, positions, 34, 0).to, 78);
-  assert.equal(t.scoreDrop(focus, positions, 81, 3).to, 81);
-  assert.equal(t.scoreDrop(focus, positions, 81, 4).to, 81);
+  const positions = groups.positions['score-' + t.listScore(90, 202)];
+  const [first, last] = [positions[0], positions.at(-1)];
+  assert.equal(t.scoreDrop(focus, positions, 190, positions.length).to, last);
+  assert.equal(t.scoreDrop(focus, positions, 10, 0).to, first);
+  const own = positions[1];
+  assert.equal(t.scoreDrop(focus, positions, own, 1).to, own);
+  assert.equal(t.scoreDrop(focus, positions, own, 2).to, own);
 });
 
 test('an unavailable neighbor never turns a self-drop into a move or offsets a snapped edge', () => {
-  const { focus, ids } = fixture();
+  const { focus, ids } = fixture(2000);
+  const key = 'score-' + t.listScore(79, 2002);
+  const first = t.scoreRows(focus, new Set(ids)).positions[key][0];
   const visible = new Set(ids);
-  visible.delete('80');
-  const positions = t.scoreRows(focus, visible).positions['score-85'];
-  assert.deepEqual(Array.from(positions.slice(0, 2)), [78, 80]);
-  assert.equal(t.scoreDrop(focus, positions, 78, 1).to, 78);
-  assert.equal(t.scoreDrop(focus, positions, 80, 1).to, 80);
+  visible.delete(ids[first + 1]);
+  const positions = t.scoreRows(focus, visible).positions[key];
+  assert.deepEqual(Array.from(positions.slice(0, 2)), [first, first + 2]);
+  assert.equal(t.scoreDrop(focus, positions, first, 1).to, first);
+  assert.equal(t.scoreDrop(focus, positions, first + 2, 1).to, first + 2);
   const edge = t.scoreDrop(focus, positions, 12, 0);
-  assert.equal(edge.to, 78);
-  assert.equal(edge.move.anchor, '79');
+  assert.equal(edge.to, first);
+  assert.equal(edge.move.anchor, ids[first]);
   assert.equal(edge.move.after, true);
 });
 
@@ -117,21 +124,22 @@ test('adjacent strips use the nearest end and recompute both scores, even on emp
   for (const n of [1, 2, 30])
     for (const up of [true, false])
       for (const empty of [true, false]) {
-        const { board, focus, tiers } = fixture(n);
+        const { board, tiers } = fixture(n);
         assert.equal(t.tierFocus(board, tiers[0]).above, undefined);
         assert.equal(t.tierFocus(board, tiers[2]).below, undefined);
         const key = up ? 'up' : 'down';
         if (empty) board.rows[key] = [];
+        const focus = t.tierFocus(board, tiers[1]);
         const p = t.adjacentDrop(board, focus, Math.floor(n / 2), up);
         const rows = t.moveRows(board.rows, p.move);
         assert.equal(rows[key].at(up ? -1 : 0), p.move.item);
         assert.equal(rows.middle.length, n - 1);
-        const proposals = t.proposals({ ...board, rows }, new Set(), 'all');
-        const scores = new Map(proposals.map(({ id, value }) => [id, value]));
+        const found = proposals({ ...board, rows }, new Set(), 'all');
+        const scores = new Map(found.map(({ id, value }) => [id, value]));
         assert.equal(scores.get(p.move.item), p.value);
         focus.ids.forEach((id, i) => {
           if (id === p.move.item) return;
-          const before = t.rating(89, 80, i, n);
+          const before = t.listScore(1 + i, n + 2);
           assert.equal(t.changedScore(focus, p, i, before) ?? before, scores.get(id));
         });
       }
@@ -142,7 +150,7 @@ test('focused Undo stops at entry and review remembers visited neighbors after U
   const visible = new Set(Object.values(board.rows).flat());
   const visit = t.startVisit('middle');
   const review = () =>
-    t.proposals(
+    proposals(
       board,
       visible,
       'view',
@@ -160,7 +168,7 @@ test('focused Undo stops at entry and review remembers visited neighbors after U
     Array.from(review(), (p) => p.id),
     ['u', '1', '2', '3'],
   );
-  assert.equal(t.proposals(board, visible, 'all', [tiers[1]]).length, 5);
+  assert.equal(proposals(board, visible, 'all', [tiers[1]]).length, 5);
   assert.deepEqual([...t.startVisit('middle').touched], ['middle']);
 });
 
@@ -169,32 +177,33 @@ test('matching and full tier share ranks, drop anchors and review scope', () => 
   const matches = new Set(['10', '80', 'd']);
   const narrow = t.scoreRows(focus, matches);
   const full = t.scoreRows(focus, matches, true);
+  const values = [t.listScore(10, 102), t.listScore(80, 102)];
   assert.equal(narrow.count, 2);
   assert.equal(full.count, 2);
   assert.deepEqual(
-    Array.from(narrow.tiers, (tier) => tier.low),
-    [88, 82],
+    Array.from(narrow.tiers, (tier) => tier.value),
+    values,
   );
   assert.deepEqual(Object.values(narrow.positions).flat(), [9, 79]);
-  assert.equal(full.tiers.length, 10);
-  const positions = full.positions['score-85'];
+  assert.equal(Object.values(full.positions).flat().length, 100);
+  const positions = full.positions['score-' + t.listScore(50, 102)];
   const drop = t.scoreDrop(focus, positions, 79, positions.indexOf(49));
   assert.equal(drop.move.anchor, '50');
   assert.equal(drop.to, 49);
   const rows = t.moveRows(board.rows, drop.move);
   assert.equal(rows.middle[49], '80');
   assert.equal(rows.middle[50], '50');
-  const review = t.proposals({ ...board, rows }, matches, 'view', [tiers[1]]);
+  const review = proposals({ ...board, rows }, matches, 'view', [tiers[1]]);
   assert.deepEqual(
     Array.from(review, ({ id, value }) => [id, value]),
     [
-      ['10', 88],
-      ['80', 85],
+      ['10', values[0]],
+      ['80', t.listScore(50, 102)],
     ],
   );
   const down = t.adjacentDrop(board, focus, 79, false);
   const moved = t.moveRows(board.rows, down.move);
-  const both = t.proposals({ ...board, rows: moved }, matches, 'view', tiers.slice(1));
+  const both = proposals({ ...board, rows: moved }, matches, 'view', tiers.slice(1));
   assert.deepEqual(
     Array.from(both, ({ id }) => id),
     ['10', '80', 'd'],

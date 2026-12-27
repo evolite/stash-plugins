@@ -1,20 +1,23 @@
 import { records, rpc } from '../api';
-import { rating, tierHigh } from '../board/moves';
 import { errorText, label, titleOf, type Kind, type Tier } from '../model';
 import { gql } from '@shared/requests';
 
-export function proposals(board: any, eligible: Set<string>, scope: string, review?: Tier[]) {
-  const out: any[] = [];
-  board.tiers.forEach((tier: Tier, i: number) => {
-    if (scope !== 'all' && review && !review.some((t) => t.id === tier.id)) return;
-    const ids = board.rows[tier.id],
-      high = tierHigh(board.tiers, i);
-    ids.forEach((id: string, j: number) => {
-      if (scope === 'all' || eligible.has(id))
-        out.push({ id, tier: tier.name, value: rating(high, tier.low, j, ids.length) });
-    });
-  });
-  return out;
+export type Scores = Record<string, number>;
+
+export function proposals(board: any, eligible: Set<string>, scores: Scores, scope: string, review?: Tier[]) {
+  const names = new Map<string, string>();
+  const inScope: string[] = [];
+  for (const tier of board.tiers as Tier[]) {
+    const wanted = scope === 'all' || !review || review.some((t) => t.id === tier.id);
+    for (const id of board.rows[tier.id]) {
+      names.set(id, tier.name);
+      if (wanted && eligible.has(id)) inScope.push(id);
+    }
+  }
+  // Items on a list that still has to be opened have no score yet.
+  return (scope === 'all' ? Object.keys(scores) : inScope)
+    .filter((id) => id in scores)
+    .map((id) => ({ id, tier: names.get(id) ?? '—', value: scores[id] }));
 }
 
 export async function preview(kind: Kind, proposed: any[], signal: AbortSignal) {

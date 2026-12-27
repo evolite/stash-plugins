@@ -6,7 +6,7 @@ import { placeFromDetail, type DetailItem } from './place';
 import type { Placement } from './ranks';
 import { TierMenu } from './TierMenu';
 
-type PickerProps = DetailItem & { placement: Placement; refresh: (placement?: Placement) => void };
+type PickerProps = DetailItem & { placement: Placement; refresh: () => void };
 
 export function TierPicker({ kind, item, rating100, placement, refresh }: PickerProps) {
   const client = api.libraries.Apollo?.useApolloClient?.();
@@ -14,12 +14,17 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
   const [rating, setRating] = useState<Element>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [picked, pick] = useState('all');
   useUnloadWarning(saving);
-  const current = placement.tiers.find((t) => t.id === placement.tier);
+  // All is always offered; other lists only once the item is on them.
+  const view = placement.lists.some((x) => x.id === picked) ? picked : 'all';
+  const held = placement.lists.find((x) => x.id === view)?.tier;
+  const current = placement.tiers.find((t) => t.id === held);
+  const lists = placement.lists.filter((x) => x.id !== 'all');
   const action =
     (current ? 'Move ' : 'Place ') +
     label(kind).toLowerCase() +
-    ' at the end of a tier and update its Stash rating. Undo keeps the rating.';
+    ' at the end of a tier and update its combined Stash rating. Undo keeps the rating.';
 
   // RatingSystem has no item ID. Locate only this detail panel's controls.
   useLayoutEffect(() => {
@@ -34,12 +39,12 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
   }, [kind]);
 
   async function change(tier: string | null) {
-    if (saving || tier === placement.tier) return;
+    if (saving || tier === (held ?? null)) return;
     setSaving(true);
     setError('');
     try {
-      const { next, value, warning } = await orderedRequest(() =>
-        placeFromDetail({ kind, item, rating100 }, placement, tier),
+      const { value, warning } = await orderedRequest(() =>
+        placeFromDetail({ kind, item, rating100 }, placement, view, tier),
       );
       if (warning) setError(warning);
       if (value !== undefined && client) {
@@ -53,7 +58,7 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
             fields: { rating100: (old: number | null) => (old === rating100 ? value : old) },
           });
       }
-      refresh(next);
+      refresh();
     } catch (e) {
       setError(errorText(e));
       refresh();
@@ -67,14 +72,32 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
       <span ref={marker} hidden />
       {rating &&
         api.ReactDOM.createPortal(
-          <TierMenu
-            id={'tm-tier-' + kind + '-' + item}
-            tiers={placement.tiers}
-            current={current}
-            action={action}
-            saving={saving}
-            change={change}
-          />,
+          <Fragment>
+            {lists.length > 0 && (
+              <select
+                className="form-control form-control-sm input-control tm-tier-list"
+                aria-label="Tier list"
+                value={view}
+                disabled={saving}
+                onChange={(e) => pick(e.target.value)}
+              >
+                <option value="all">{'All ' + kind}</option>
+                {lists.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <TierMenu
+              id={'tm-tier-' + kind + '-' + item}
+              tiers={placement.tiers}
+              current={current}
+              action={action}
+              saving={saving}
+              change={change}
+            />
+          </Fragment>,
           rating,
         )}
       {error && (

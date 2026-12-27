@@ -2,7 +2,8 @@ export const kinds = ['scenes', 'performers', 'studios'] as const;
 export type Kind = (typeof kinds)[number];
 export const isKind = (value: string): value is Kind => kinds.some((kind) => kind === value);
 const labels = { scenes: 'Scene', performers: 'Performer', studios: 'Studio' };
-export type Tier = { id: string; name: string; color: string; low: number };
+// `value` exists only on the score rows of a focused tier, never on a real one.
+export type Tier = { id: string; name: string; color: string; value?: number };
 export type TierLabel = Pick<Tier, 'name' | 'color'>;
 export type Move = { item: string; tier: string | null; anchor?: string; after?: boolean };
 export type Rows = Record<string, string[]>;

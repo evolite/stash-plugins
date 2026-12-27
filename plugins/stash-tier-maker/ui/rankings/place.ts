@@ -1,5 +1,4 @@
 import { rpc } from '../api';
-import { rating, tierHigh } from '../board/moves';
 import { label } from '../model';
 import { writeRatings } from '../ratings/changes';
 import type { Placement, Subject } from './ranks';
@@ -9,24 +8,22 @@ export type DetailItem = Subject & { rating100: number | null };
 export async function placeFromDetail(
   { kind, item, rating100 }: DetailItem,
   placement: Placement,
+  view: string,
   tier: string | null,
 ) {
-  const { rev, count } = await rpc({ op: 'setTier', kind, item, tier, rev: placement.rev });
-  const next = { ...placement, rev, tier };
-  if (!tier || rev === placement.rev) return { next };
+  const { rev, score } = await rpc({ op: 'setTier', kind, item, view, tier, rev: placement.rev });
+  if (!tier || rev === placement.rev) return {};
 
-  // Only the appended item gets its new score. Rebalancing the other
-  // placements remains an explicit action in Review ratings.
-  const { tiers } = placement;
-  const i = tiers.findIndex((t) => t.id === tier);
-  if (i < 0 || !Number.isInteger(count) || count < 1 || rating100 === undefined)
-    return { next, warning: 'Tier saved. Reload the page to check the Stash rating.' };
+  // Only this item gets its new score. Its neighbors shift too, and rewriting
+  // them stays an explicit action in Review ratings.
+  if (!Number.isInteger(score) || rating100 === undefined)
+    return { warning: 'Tier saved. Reload the page to check the Stash rating.' };
 
-  const value = rating(tierHigh(tiers, i), tiers[i].low, count - 1, count);
-  const result = await writeRatings(kind, next, [{ id: item, old: rating100, value, title: label(kind) }]);
-  if (result.saved || result.unchanged) return { next, value };
+  const change = { id: item, old: rating100, value: score, title: label(kind) };
+  const result = await writeRatings(kind, { rev }, [change]);
+  if (result.saved || result.unchanged) return { value: score };
   const warning = result.conflicts
     ? 'Tier saved. The Stash rating changed elsewhere. Reload to see the latest rating.'
     : 'Tier saved. Could not confirm the Stash rating. Check it in Review ratings.';
-  return { next, warning };
+  return { warning };
 }

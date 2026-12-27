@@ -60,6 +60,7 @@ export function useTierViews(
           op,
           kind: targetKind,
           fromView: fresh || home || targetKind !== kind ? undefined : view,
+          list: view === 'draft' ? selection.edited || 'all' : view,
           signature: op === 'saveView' ? filterKey(args.filters) : signature,
         }),
       );

@@ -54,7 +54,7 @@ export const BoardTile = React.memo(function BoardTile({
       aria-description={
         (outsideList ? 'Outside this list, preview only. ' : '') +
         (rank ? 'Rank ' + rank + ', ' : '') +
-        'Proposed rating ' +
+        'Score in this list ' +
         estimate
       }
       aria-expanded={expanded}

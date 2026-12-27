@@ -70,13 +70,9 @@ test('Tier Maker loads all detail links on mount without a popover or a second r
         ReactRouterDOM: { Link: ({ to, children }) => React.createElement('a', { href: to }, children) },
       },
     };
-    const snapshot = {
-      ids: ['1', '2'],
-      rev: 5,
-      facts: { [kind === 'studios' ? 'parents' : 'studios']: [4, matches ? 8 : 9] },
-      folders: [],
-      views: [{ id: view, name: 'My list', filters: { studios: [{ id: '8' }] } }],
-    };
+    const all = { id: 'all', tier: 'S', rank: 2, population: 2 };
+    const listed = { id: view, tier: 'S', rank: 1, population: 1, name: 'My list', folder: '' };
+    const snapshot = { rev: 5, tiers: [{ id: 'S' }], lists: matches ? [all, listed] : [all] };
     bundles.get('tier-maker').runInNewContext({
       window: { PluginApi },
       AbortController,
@@ -100,11 +96,11 @@ test('Tier Maker loads all detail links on mount without a popover or a second r
     cursor = 0;
     const html = renderToStaticMarkup(detail);
     for (const fn of cleanup) fn?.();
-    assert.deepEqual(calls, [{ op: 'rankContext', kind, item: '2', includeLists: true, verify: true }]);
+    assert.deepEqual(calls, [{ op: 'rankContext', kind, item: '2' }]);
     assert.doesNotMatch(html, /<button|<dialog|aria-haspopup/);
     assert.ok(html.includes('/plugins/stash-tier-maker/' + kind + '#item=2'));
     if (!matches) {
-      assert.equal(html.replace(/<[^>]+>/g, ''), '#2All scenes');
+      assert.equal(html.replace(/<[^>]+>/g, ''), '#2 of 2All scenes');
       continue;
     }
     assert.ok(html.includes('/plugins/stash-tier-maker/' + kind + '/' + view + '#item=2'));
@@ -204,3 +200,21 @@ for (const order of [[slugs[0]], [slugs[1]], slugs, [...slugs].reverse()]) {
     }
   });
 }
+
+test('Tier Maker finds the scene details pane inside another plugin’s fragment', () => {
+  const patches = new Map();
+  const PluginApi = {
+    React,
+    register: { route() {} },
+    patch: { before: (name, fn) => patches.set(name, fn), after() {} },
+    libraries: {},
+  };
+  bundles.get('tier-maker').runInNewContext({ window: { PluginApi } });
+  const pane = React.createElement('section', { key: 'details', eventKey: 'scene-details-panel' });
+  const extra = React.createElement('section', { key: 'extra', eventKey: 'other' });
+  const wrapped = React.createElement(React.Fragment, null, [pane], extra);
+  const [{ children }] = patches.get('ScenePage.TabContent')({ scene: { id: '2' }, children: wrapped });
+  const [[details], other] = children.props.children;
+  assert.equal(details.props.children[0].props.item, '2');
+  assert.equal(other.props.eventKey, 'other');
+});

@@ -54,44 +54,14 @@ class LibraryFixture(unittest.TestCase):
 
 
 class SnapshotTest(LibraryFixture):
-    def test_studio_snapshot_includes_direct_counts_and_omits_missing_studios(self):
-        filters = dict(studios=[dict(id='8')], tags=[dict(id='11')], rating='no',
-                       rules=[dict(field=k) for k in ('favorite', 'organized', 'child_count', 'scene_count')])
-        ctx = dict(ids=['3', '5', '8', '7'], views=[dict(filters=filters)])
-        result = ranks.snapshot(self.path, 'studios', ctx)
-        self.assertEqual(result['ids'], ['3', '8', '7'])
-        self.assertEqual(result['facts'], dict(parents=[8, None, 8], tags=['11', None, None],
-                         favorite=[0, 1, 0], organized=[1, 0, 1], rating100=[None, 80, 40],
-                         child_count=[0, 2, 0], scene_count=[1, 1, 0]))
-
     def test_bounded_id_only_lookup_preserves_order_and_omits_orphans(self):
         ids = [str(n) for n in range(1100, 0, -1)]
         context = dict(ids=ids, rev=3)
         before = self.path.read_bytes()
         result = ranks.snapshot(self.path, 'scenes', context)
-        self.assertEqual(result, dict(ids=['4', '2', '1'], rev=3, facts={}))
+        self.assertEqual(result, dict(ids=['4', '2', '1'], rev=3, verified=True))
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(len(context['ids']), 1100)
-
-    def test_columns_are_aligned_with_verified_ids_and_only_requested_for_active_filters(self):
-        f = dict(performers=[dict(id='7')], studio_exclude=[dict(id='3')], tags=[dict(id='3')],
-                 o='yes', played='no', rating='yes')
-        ctx = dict(ids=['2', '3', '4', '1'], views=[dict(filters=f)])
-        result = ranks.snapshot(self.path, 'scenes', ctx)
-        self.assertEqual(result['ids'], ['2', '4', '1'])
-        self.assertEqual(result['facts']['studios'], [None, 8, 3])
-        self.assertEqual(result['facts']['tags'], [None, '3', None])
-        self.assertEqual(set(result['facts']['performers'][1].split(',')), {'7', '9'})
-        self.assertEqual(result['facts']['play_count'], [0, 1, 0])
-        self.assertEqual(result['facts']['o_counter'], [1, 0, 0])
-        self.assertEqual(result['facts']['rating100'], [None, 90, 95])
-        f = dict(genders=['UNSET'], played='yes', tags=[dict(id='12')], o='yes', studios=[dict(id='8')],
-                 rules=[dict(field='filter_favorites', value=True)])
-        ctx = dict(ids=['6', '7', '9'], views=[dict(filters=f)])
-        result = ranks.snapshot(self.path, 'performers', ctx)
-        self.assertEqual(result['facts'], dict(gender=['MALE', None, 'FEMALE'], tags=[None,'12',None],
-                         filter_favorites=[0,0,1], play_count=[0,1,1], o_counter=[1,0,1],
-                         studios=['11', '8', '8,13']))
 
     def test_unavailable_library_and_incompatible_schema_fall_back_without_creating_files(self):
         ctx = dict(ids=['1'], rev=3)
@@ -143,6 +113,9 @@ class ReconciliationTest(LibraryFixture):
             db.execute(sql)
         db.close()
 
+    def ranked(self, key):
+        return self.call('rankContext', item=key)['lists']
+
     def refresh(self, keys):
         return self.call('open', ids=keys, signature='{}', resume=True, include_rows=False)
 
@@ -152,16 +125,16 @@ class ReconciliationTest(LibraryFixture):
         before = self.path.read_bytes()
         rev = self.board['rev']
         result = self.refresh(['1', '4'])
-        self.assertEqual(self.store.ordered('scenes', 'S'), ['1', '4'])
+        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '4'])
         self.assertEqual(result['rows']['S'], ['1', '4'])
         self.assertEqual(result['rev'], rev + 1)
         self.assertEqual(self.call('library', snapshot=True)['snapshot']['rows'], result['rows'])
-        self.assertEqual(self.call('rankContext', item='4')['ids'], ['1', '4'])
-        self.assertEqual(self.call('rankContext', item='2', includeLists=True)['ids'], [])
+        self.assertEqual([(x['rank'], x['population']) for x in self.ranked('4')], [(2, 2)])
+        self.assertEqual(self.ranked('2'), [])
         self.assertEqual(self.call('cardTiers', ids=['2'])['tiers'], [])
         self.assertEqual(self.call('cardTiers', ids=['4'])['tiers'][0]['ids'], ['4'])
         self.assertEqual(self.call('open', view='draft', ids=['4'], signature='filtered')['rows'], result['rows'])
-        self.assertEqual(self.call('setTier', item='5', tier='S')['count'], 3)
+        self.assertEqual(self.call('setTier', item='5', tier='S')['score'], 38)
         self.assertEqual(self.path.read_bytes(), before)
         self.locate.assert_called_once()
 
@@ -212,6 +185,7 @@ class ReconciliationTest(LibraryFixture):
         self.assertNotIn('rows', self.refresh(['2', '1']))
         self.call('library', snapshot=True)
         self.call('rankContext', item='1')
+        self.call('scores')
         self.call('cardTiers', ids=['2'])
         for op in ('next', 'sort', 'unskip'):
             self.call(op, ids=[], signature='{}')
@@ -231,7 +205,7 @@ class ReconciliationTest(LibraryFixture):
         self.edit_library('UPDATE schema_migrations SET dirty=1')
         self.assertNotIn('rows', self.refresh(['1', '4']))
         self.assertEqual(self.board['rev'], 3)
-        self.assertEqual(self.store.ordered('scenes', 'S'), ['1', '2', '4'])
+        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '2', '4'])
 
     def test_concurrent_edit_during_verification_invalidates_a_resumed_check(self):
         self.populate(['1', '2'])
@@ -244,8 +218,8 @@ class ReconciliationTest(LibraryFixture):
         self.locate.side_effect = edit
         with self.assertRaisesRegex(ValueError, 'another tab'):
             self.refresh(['1'])
-        self.assertEqual(self.store.ordered('scenes', 'S'), ['2'])
-        self.assertEqual(self.store.ordered('scenes', 'A'), ['1'])
+        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['2'])
+        self.assertEqual(self.store.ordered('scenes', 'all', 'A'), ['1'])
 
     def test_undo_uses_the_next_live_neighbor_and_skips_deleted_moves(self):
         self.populate(['1', '2', '4'])
@@ -255,7 +229,7 @@ class ReconciliationTest(LibraryFixture):
         result = self.refresh(['1', '4'])
         self.assertEqual(result['undo']['anchor'], '4')
         self.call('undo')
-        self.assertEqual(self.store.ordered('scenes', 'S'), ['1', '4'])
+        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '4'])
         self.call('undo')
         self.call('undo')
         self.assertIsNone(self.board['undo'])

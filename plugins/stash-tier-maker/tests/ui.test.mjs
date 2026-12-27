@@ -152,7 +152,7 @@ test('a drag queued during deletion verification uses the refreshed rows and rev
   const done = await render();
   assert.equal(requests[2].rev, 4);
   assert.deepEqual([...done.board.rows.S], ['1', '2']);
-  assert.deepEqual(Array.from(t.proposals(done.board, done.visible, 'all'), p => p.id), ['1', '2']);
+  assert.deepEqual(Array.from(t.proposals(done.board, done.visible, {1: 70, 2: 30}, 'view'), p => p.id), ['1', '2']);
   cleanup();
 });
 test('preloads only after visible cards, warms images and retries a failed preload on demand', async () => {
@@ -304,18 +304,24 @@ const tiers = [
   { id: 'S', low: 90, name: 'S' },
   { id: 'A', low: 80, name: 'A' },
 ];
-test('half-up scores, full tier ranks, singleton and ties', () => {
-  const board = { tiers, rows: { S: ['4'], A: ['1', '2', '3'] } };
-  const all = t.proposals(board, new Set(), 'all');
+test('list scores spread the whole list from best to worst', () => {
   assert.deepEqual(
-    Array.from(all, (r) => r.value),
-    [95, 89, 85, 80],
+    [0, 1, 2, 3].map((i) => t.listScore(i, 4)),
+    [88, 63, 38, 13],
   );
-  assert.equal(t.proposals(board, new Set(['2']), 'view')[0].value, 85);
-  assert.equal(new Set(Array.from({ length: 5000 }, (_, i) => t.rating(89, 80, i, 5000))).size, 10);
+  assert.equal(t.listScore(0, 1), 50);
+  assert.equal(t.listScore(49999, 50000), 1);
+  const board = { tiers, rows: { S: ['4'], A: ['1', '2', '3'] } };
+  const scores = { 4: 80, 1: 60, 2: 50, 3: 40, 9: 70 };
+  const view = t.proposals(board, new Set(['2']), scores, 'view');
+  assert.deepEqual({ ...view[0] }, { id: '2', tier: 'A', value: 50 });
+  assert.equal(t.proposals(board, new Set(), scores, 'all').length, 5);
+  assert.equal(t.proposals(board, new Set(['2']), {}, 'view').length, 0);
   const plus = t.addTier(tiers, 0);
-  assert.equal(plus[0].low, 95);
-  assert.equal(t.addTier(plus, 0)[0].low, 98);
+  assert.deepEqual(
+    Array.from(plus, (tier) => tier.name),
+    ['S+', 'S', 'A'],
+  );
 });
 test('a viewport bounds DOM size while preserving 50k global positions', () => {
   const rows = { S: [], A: Array.from({ length: 50000 }, (_, i) => String(i)) };
@@ -441,10 +447,9 @@ test('all boards have adjoining draggable tiles that open the native card on cli
       hand: [], remaining: 0 };
     const visible = new Set(['1', '2']);
     Board({ kind, board, visible });
-    assert.deepEqual(ranges, ['9.0–10.0', '8.0–8.9']);
-    assert.deepEqual(estimates, ['9.5', '9.0']);
-    assert.deepEqual(estimates, Array.from(t.proposals(board, visible, 'view'), r => (r.value / 10).toFixed(1)));
-    assert.equal(tiles[0].style.width, tiles[1].style.left);
+    assert.deepEqual(ranges, ['1.7–8.3', '']);
+    assert.deepEqual(estimates, ['5.0', '1.7']);
+        assert.equal(tiles[0].style.width, tiles[1].style.left);
     assert.equal(tiles[0].style.height, tiles[1].style.left);
     assert.equal(tiles[0].draggable, true);
     assert.equal(tiles[0].onContextMenu, undefined);
