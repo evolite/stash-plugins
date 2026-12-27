@@ -1,7 +1,7 @@
 import { libraryIcon } from '@shared/browser';
-import { FilterDialog } from '@shared/filters/FilterDialog';
-import { createElement, Fragment, useState } from '@shared/stash';
+import { api, createElement, Fragment, useState } from '@shared/stash';
 import { ActionButton } from '../controls';
+import { Modal } from '../Modal';
 import { kinds, label, type Kind } from '../model';
 
 export function NewTierListButton({ disabled, create }: { disabled: boolean; create: (kind: Kind) => void }) {
@@ -17,13 +17,12 @@ export function NewTierListButton({ disabled, create }: { disabled: boolean; cre
         onClick={() => setOpen(true)}
       />
       {open && (
-        <FilterDialog title="New tier list" compact close={() => setOpen(false)}>
-          <div className="vf-body tm-list-kinds">
+        <Modal title="New tier list" close={() => setOpen(false)}>
+          <div className="tm-list-kinds">
             {kinds.map((kind) => (
-              <button
+              <api.libraries.Bootstrap.Button
                 key={kind}
-                type="button"
-                className="vf-btn"
+                variant="secondary"
                 disabled={disabled}
                 onClick={() => {
                   setOpen(false);
@@ -32,10 +31,10 @@ export function NewTierListButton({ disabled, create }: { disabled: boolean; cre
               >
                 {libraryIcon(label(kind).toLowerCase(), 24)}
                 {label(kind) + 's'}
-              </button>
+              </api.libraries.Bootstrap.Button>
             ))}
           </div>
-        </FilterDialog>
+        </Modal>
       )}
     </>
   );

@@ -15,6 +15,7 @@ import { Editor } from './board/Editor';
 import { useBoardSession, type SessionOptions } from './board/useBoardSession';
 import { useTierFocus } from './board/useTierFocus';
 import { ActionButton, icon } from './controls';
+import { Modal } from './Modal';
 import { label } from './model';
 import { Ratings } from './ratings/Ratings';
 import { boardFilters } from './views/boardFilters';
@@ -69,6 +70,9 @@ export function Workspace(props: SessionOptions) {
     filterAction,
     leaving,
     cancelLeave,
+    removing,
+    cancelRemove,
+    remove,
   } = useTierViews(props, session);
   const { focus, enter, leave, act, review, canUndo } = useTierFocus(props, session);
   const sidebar = (
@@ -260,6 +264,25 @@ export function Workspace(props: SessionOptions) {
           }
         />
       )}
+      {removing && (
+        <Modal
+          title="Delete tier list?"
+          close={cancelRemove}
+          footer={[
+            <ActionButton key="cancel" title="Cancel" onClick={cancelRemove} />,
+            <ActionButton
+              key="delete"
+              title="Delete tier list"
+              glyph="Trash"
+              className="tm-danger"
+              disabled={locked}
+              onClick={remove}
+            />,
+          ]}
+        >
+          <p>{'“' + title + '” loses its placements and candidate progress. Other lists keep theirs.'}</p>
+        </Modal>
+      )}
       {leaving && (
         <LeaveDialog
           resume={leaving}
@@ -280,6 +303,7 @@ export function Workspace(props: SessionOptions) {
           eligible={eligible}
           review={review}
           filtered={view !== 'all'}
+          listName={title}
           close={close}
         />
       )}

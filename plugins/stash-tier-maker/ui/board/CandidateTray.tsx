@@ -1,4 +1,4 @@
-import { createElement, useLayoutEffect, useMemo, useRef } from '@shared/stash';
+import { api, createElement, useLayoutEffect, useMemo, useRef } from '@shared/stash';
 import { ActionButton, icon, SortDirection } from '../controls';
 import { titleOf } from '../model';
 import { candidateOrders } from '../views/matching';
@@ -160,11 +160,13 @@ export function CandidateTray({
         )}
         {canDock && (
           <label className={'tm-dock-picker tm-pos-' + dock} title="Candidate position">
-            <select
+            <api.libraries.Bootstrap.Form.Control
+              as="select"
+              size="sm"
               value={dock}
-              onChange={(e) => changeDock(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => changeDock(e.target.value)}
               aria-label="Dock candidates"
-              className="tm-dock-select"
+              className="input-control tm-dock-select"
             >
               {[
                 ['left', 'Left'],
@@ -175,30 +177,32 @@ export function CandidateTray({
                   {text}
                 </option>
               ))}
-            </select>
+            </api.libraries.Bootstrap.Form.Control>
           </label>
         )}
         {!closed && (
           <div className="tm-order">
             <label>
               <span>Sort by</span>
-              <select
+              <api.libraries.Bootstrap.Form.Control
+                as="select"
+                size="sm"
                 value={field}
-                onChange={(e) => {
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
                   const key = e.target.value;
                   draw(key && key !== 'title' && key !== 'name' ? '-' + key : key);
                 }}
                 aria-label="Sort candidates"
                 title={'Sort by ' + sortLabel}
                 disabled={locked}
-                className="tm-sort"
+                className="input-control tm-sort"
               >
                 {orders.map(([id, text]) => (
                   <option key={id} value={id}>
                     {text}
                   </option>
                 ))}
-              </select>
+              </api.libraries.Bootstrap.Form.Control>
             </label>
             {field && (
               <SortDirection

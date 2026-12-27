@@ -5,7 +5,7 @@ export const source = await testBundle('tier-maker');
 export function app(fetch, react = {}, globals = {}) {
   const api = {
     React: { Component: class {}, memo: (fn) => fn, ...react },
-    libraries: {},
+    libraries: { Bootstrap: { Button: 'button', Form: { Control: 'select' } } },
     components: {},
     register: { route() {} },
     patch: { before() {}, after() {} },

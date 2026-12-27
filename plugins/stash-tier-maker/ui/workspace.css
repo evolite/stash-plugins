@@ -27,8 +27,6 @@
 .tm-head,
 .tm-stats,
 .tm-tray-head,
-.tm-modal header,
-.tm-modal footer,
 .tm-card-bar,
 .tm-edit-tier {
   display: flex;
@@ -45,101 +43,26 @@
 }
 
 .tm-btn {
-  cursor: pointer;
-  font: inherit;
   font-size: 13px;
-  font-weight: 550;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   min-height: 32px;
-  padding: 6px 11px;
-  color: var(--uw-text);
-  background: var(--uw-raised);
-  border: 1px solid var(--uw-line);
-  border-radius: 6px;
   white-space: nowrap;
-  line-height: 1.3;
-}
-.tm-btn:enabled:hover {
-  background: var(--uw-hover);
-  color: var(--uw-text);
-  text-decoration: none;
-}
-.tm-btn:disabled {
-  opacity: 0.46;
-  cursor: default;
 }
 .tm-btn svg {
   font-size: 12px;
   flex-shrink: 0;
 }
 .tm-btn.tm-icon {
-  padding: 5px;
   width: 30px;
   flex: none;
-  border-color: transparent;
-  background: transparent;
-  color: var(--uw-muted);
-}
-.tm-btn.tm-primary {
-  background: var(--uw-primary);
-  border-color: transparent;
-  color: var(--uw-on-primary);
-  font-weight: 600;
-}
-.tm-btn.tm-primary:enabled:hover {
-  background: var(--uw-primary-hover);
-  color: var(--uw-on-primary);
-}
-.tm-btn.tm-danger {
-  color: var(--uw-error);
-}
-.tm-btn.tm-review {
-  color: var(--uw-accent);
-  background: transparent;
-  border-color: var(--uw-selected-line);
-}
-.tm-btn.tm-review:enabled:hover {
-  background: var(--uw-selected);
-}
-.tm-btn.tm-write {
-  background: var(--uw-danger);
-  color: var(--uw-on-danger);
-  border-color: transparent;
-}
-.tm-btn.tm-write:enabled:hover {
-  background: var(--uw-danger-hover);
-  color: var(--uw-on-danger);
-}
-.tm-root .tm-modal .tm-write-warning {
-  margin: 12px 0 0;
-  color: var(--uw-error);
-}
-.tm-write-progress {
-  width: 100%;
-  accent-color: var(--uw-accent);
-}
-.tm-btn.tm-active {
-  color: var(--uw-accent);
-  background: var(--uw-selected);
+  padding: 5px;
 }
 .tm-btn.tm-new {
   width: 100%;
   min-height: 36px;
-  color: var(--uw-accent);
-  background: var(--uw-selected);
-  border-color: var(--uw-selected-line);
-  font-weight: 600;
-}
-.tm-btn.tm-new:enabled:hover {
-  background: var(--uw-selected-hover);
-  border-color: var(--uw-accent);
-}
-.tm-btn.tm-new:focus-visible {
-  outline: 2px solid var(--uw-accent);
-  outline-offset: 2px;
 }
 
 .tm-head {

@@ -1,7 +1,6 @@
 import { listNoun } from '../browser/labels';
 import { folderChoices, type Folder } from '../browser/model';
-import { createElement, useState } from '../stash';
-import { FilterDialog } from './FilterDialog';
+import { api, createElement, useState } from '../stash';
 import { shortViewName } from './rules';
 
 export function folderSelector(
@@ -11,9 +10,14 @@ export function folderSelector(
   change: (id: string) => void,
 ) {
   return (
-    <label>
+    <label className="d-block">
       Folder
-      <select aria-label="Folder" value={folder} onChange={(e) => change(e.target.value)}>
+      <select
+        className="form-control input-control"
+        aria-label="Folder"
+        value={folder}
+        onChange={(e) => change(e.target.value)}
+      >
         <option value="">{(kind ? kind[0].toUpperCase() + kind.slice(1) : 'Views') + ' (top level)'}</option>
         {folderChoices(folders, kind).map(([id, path]) => (
           <option key={id} value={id}>
@@ -50,42 +54,51 @@ export function NameDialog({
 }: NameDialogProps) {
   const [name, setName] = useState(shortViewName(initialName)),
     [folder, setFolder] = useState(initialFolder || '');
+  const { Button, Form, Modal } = api.libraries.Bootstrap;
   return (
-    <FilterDialog title={title} close={close} busy={busy} error={error} compact>
-      <form
-        onSubmit={(e) => {
+    <Modal show onHide={() => !busy && close()}>
+      <Form
+        onSubmit={(e: React.FormEvent) => {
           e.preventDefault();
           if (name.trim() && !busy) submit(name.trim(), folder);
         }}
       >
-        <div className="vf-body">
-          <label>
-            Name
-            <input data-focus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          {folders && name !== shortViewName(initialName) && (
-            <div className="vf-auto vf-restore">
-              <button
-                type="button"
-                className="vf-btn vf-quiet"
-                onClick={() => setName(shortViewName(initialName))}
-              >
-                Use suggested name
-              </button>
-              <span>{shortViewName(initialName)}</span>
+        <Modal.Header closeButton>
+          <Modal.Title>{title}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {error && (
+            <div role="alert" className="alert alert-danger">
+              {error}
             </div>
           )}
+          <Form.Group>
+            <Form.Label>Name</Form.Label>
+            <Form.Control
+              autoFocus
+              className="text-input"
+              maxLength={120}
+              value={name}
+              onFocus={(e: React.FocusEvent<HTMLInputElement>) => e.target.select()}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
+            />
+          </Form.Group>
+          {folders && name !== shortViewName(initialName) && (
+            <Button variant="link" size="sm" onClick={() => setName(shortViewName(initialName))}>
+              Use suggested name: {shortViewName(initialName)}
+            </Button>
+          )}
           {folders && folderSelector(folders, kind, folder, setFolder)}
-        </div>
-        <div className="vf-footer">
-          <button type="button" disabled={busy} className="vf-btn vf-quiet" onClick={close}>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" disabled={busy} onClick={close}>
             Cancel
-          </button>
-          <button type="submit" className="vf-btn vf-primary" disabled={busy || !name.trim()}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
             {folders ? 'Save ' + listNoun : 'Rename'}
-          </button>
-        </div>
-      </form>
-    </FilterDialog>
+          </Button>
+        </Modal.Footer>
+      </Form>
+    </Modal>
   );
 }

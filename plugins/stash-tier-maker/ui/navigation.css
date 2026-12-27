@@ -3,9 +3,6 @@
     gap: 4px;
     padding: 8px;
   }
-  .tm-btn {
-    padding: 6px;
-  }
   .tm-stats {
     gap: 9px;
   }
@@ -33,13 +30,6 @@
   .tm-edit-tier {
     gap: 2px;
     grid-template-columns: 27px minmax(48px, 1fr) repeat(4, 23px);
-  }
-  .tm-modal {
-    padding: 10px;
-  }
-  .tm-modal footer {
-    bottom: -10px;
-    padding: 8px 0;
   }
 }
 

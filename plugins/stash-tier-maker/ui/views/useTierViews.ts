@@ -1,6 +1,6 @@
 import { filterIdentity, ruleSummary, type FilterRule, useViewGuard } from '@shared/filters';
 import { libraryQuery, readLibraryPath, type LibraryPath, useLibraryBrowser } from '@shared/browser';
-import { PATH, useEffect, useMemo, useState } from '@shared/stash';
+import { PATH, api, useEffect, useMemo, useState } from '@shared/stash';
 import { rpc } from '../api';
 import { isKind, kinds, label, type Kind } from '../model';
 import { orderedRequest, type SessionOptions, type useBoardSession } from '../board/useBoardSession';
@@ -39,16 +39,12 @@ export function useTierViews(
   const nameChanged = !!editing && !!proposedTitle && proposedTitle !== editing.name;
   const dirty = filtersChanged || nameChanged;
   const [leaving, setLeaving] = useState(null);
+  const [removing, setRemoving] = useState('');
+  const toast = api.hooks?.useToast?.();
   const proceed = useViewGuard(history, dirty, (resume) => setLeaving(() => resume));
   useUnloadWarning(saving || dirty);
   async function manage(op: string, args: any, stay = false, fresh = false) {
     if (locked) return;
-    if (
-      op === 'deleteView' &&
-      !confirm('Delete this tier list, its placements and its candidate progress? Other lists keep theirs.')
-    )
-      return;
-
     setError('');
     setBusy(true);
     const source = history.location;
@@ -67,6 +63,7 @@ export function useTierViews(
       if (source !== history.location) return;
       setLibrary(data);
       close();
+      toast?.success(op === 'deleteView' ? 'Tier list deleted' : 'Tier list saved');
       if (op === 'renameView' || op === 'saveView') resetTitle();
       if (op === 'saveView' && !stay) {
         const libraryPath = { ...path, [targetKind]: args.folder || '' };
@@ -250,7 +247,7 @@ export function useTierViews(
         },
         {
           label: 'Delete tier list…',
-          run: () => manage('deleteView', { id: editing.id }),
+          run: () => setRemoving(editing.id),
           danger: true,
           disabled: locked,
         },
@@ -276,5 +273,11 @@ export function useTierViews(
     filterAction: filterAction(),
     leaving,
     cancelLeave: () => setLeaving(null),
+    removing,
+    cancelRemove: () => setRemoving(''),
+    remove() {
+      setRemoving('');
+      return manage('deleteView', { id: removing });
+    },
   };
 }

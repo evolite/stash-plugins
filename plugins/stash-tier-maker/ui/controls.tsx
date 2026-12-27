@@ -7,6 +7,15 @@ export const icon = (name: string, className?: string) => {
     <api.libraries.ReactFontAwesome.FontAwesomeIcon icon={fa} className={className} aria-hidden />
   ) : null;
 };
+// The class says what a button is for; Stash's variant gives it its look.
+const variants: Record<string, string> = {
+  'tm-primary': 'primary',
+  'tm-new': 'primary',
+  'tm-review': 'outline-primary',
+  'tm-danger': 'danger',
+  'tm-write': 'danger',
+};
+
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   title: string;
   glyph?: string;
@@ -22,19 +31,26 @@ export function ActionButton({
   compact = false,
   ...extra
 }: ButtonProps) {
+  const { Button } = api.libraries.Bootstrap;
   return (
-    <button
+    <Button
       type="button"
+      size="sm"
+      variant={compact === true ? 'minimal' : (variants[className] ?? 'secondary')}
       onClick={onClick}
       disabled={disabled}
       title={title}
       aria-label={title}
-      className={'tm-btn ' + className + (compact === true ? ' tm-icon' : '')}
-      {...extra}
+      className={
+        'tm-btn ' +
+        className +
+        (compact === true ? ' tm-icon' + (className === 'tm-danger' ? ' text-danger' : '') : '')
+      }
+      {...(extra as object)}
     >
       {glyph && icon(glyph)}
       {compact === 'adaptive' ? <span className="tm-btn-label">{title}</span> : !compact && title}
-    </button>
+    </Button>
   );
 }
 
@@ -48,9 +64,12 @@ export function SortDirection({
   disabled: boolean;
 }) {
   const title = descending ? 'Sort ascending' : 'Sort descending';
+  const { Button } = api.libraries.Bootstrap;
   return (
-    <button
+    <Button
       type="button"
+      size="sm"
+      variant="secondary"
       title={title}
       aria-label={title}
       className="tm-btn tm-direction"
@@ -58,6 +77,6 @@ export function SortDirection({
       onClick={reverse}
     >
       <SortIcon descending={descending} />
-    </button>
+    </Button>
   );
 }

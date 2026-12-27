@@ -1,7 +1,7 @@
 import { ActionButton } from '../controls';
 import { Modal } from '../Modal';
 import { type Tier, uid } from '../model';
-import { createElement, useState } from '@shared/stash';
+import { api, createElement, useState } from '@shared/stash';
 
 export function addTier(tiers: Tier[], i: number) {
   return [
@@ -24,22 +24,37 @@ export function Editor({ board, save, close }: any) {
   const valid =
     tiers.every((t: Tier) => t.name.trim()) &&
     missing.every((t: Tier) => tiers.some((v: Tier) => v.id === dest[t.id]));
+  const { Form } = api.libraries.Bootstrap;
   return (
-    <Modal title="Edit tiers" close={close} wide>
+    <Modal
+      title="Edit tiers"
+      close={close}
+      wide
+      footer={[
+        <ActionButton key="cancel" title="Cancel" onClick={close} />,
+        <ActionButton
+          key="save"
+          title="Save tiers"
+          glyph="Check"
+          className="tm-primary"
+          disabled={!valid}
+          onClick={() => save({ tiers, destinations: dest })}
+        />,
+      ]}
+    >
       {tiers.map((t: Tier, i: number) => {
         return (
           <div className="tm-edit-tier" key={t.id}>
-            <input
-              className="form-control"
+            <Form.Control
               value={t.color}
-              onChange={(e) => change(i, { color: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => change(i, { color: e.target.value })}
               type="color"
               aria-label={'Color ' + t.name}
             />
-            <input
-              className="form-control"
+            <Form.Control
+              className="text-input"
               value={t.name}
-              onChange={(e) => change(i, { name: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => change(i, { name: e.target.value })}
               aria-label={'Tier name ' + (i + 1)}
               maxLength={120}
             />
@@ -77,30 +92,23 @@ export function Editor({ board, save, close }: any) {
       {missing.map((t: Tier) => (
         <label key={t.id}>
           {'Move ' + board.rows[t.id].length + ' cards from ' + t.name + ' to'}
-          <select
-            className="form-control"
+          <Form.Control
+            as="select"
+            className="input-control"
             value={dest[t.id] || ''}
-            onChange={(e) => setDest({ ...dest, [t.id]: e.target.value })}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+              setDest({ ...dest, [t.id]: e.target.value })
+            }
           >
             {[['', 'Choose a tier'], ...tiers.map((v: Tier) => [v.id, v.name])].map(([id, text]) => (
               <option key={id} value={id}>
                 {text}
               </option>
             ))}
-          </select>
+          </Form.Control>
         </label>
       ))}
       {!valid && <p role="alert">Check tier names and destinations.</p>}
-      <footer>
-        <ActionButton title="Cancel" onClick={close} />
-        <ActionButton
-          title="Save tiers"
-          glyph="Check"
-          className="tm-primary"
-          disabled={!valid}
-          onClick={() => save({ tiers, destinations: dest })}
-        />
-      </footer>
     </Modal>
   );
 }
