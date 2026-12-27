@@ -47,11 +47,8 @@ export function Ratings({ kind, board, eligible, review, filtered, listName, clo
     return () => c.abort();
   }, []);
   useUnloadWarning(busy);
-  // Biggest differences first, so surprises show up; unrated items follow.
-  const all = useMemo(() => {
-    const gap = (r: any) => (r.old === null ? -1 : Math.abs(r.value - r.old));
-    return [...(data?.changes || [])].sort((a, b) => gap(b) - gap(a) || b.value - a.value);
-  }, [data]);
+  // Highest proposed rating first.
+  const all = useMemo(() => [...(data?.changes || [])].sort((a: any, b: any) => b.value - a.value), [data]);
   const unrated = useMemo(() => all.filter((r: any) => r.old === null), [all]);
   const changes = overwrite ? all : unrated;
   const overwrites = overwrite ? all.length - unrated.length : 0;
