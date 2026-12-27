@@ -12,6 +12,14 @@ spec.loader.exec_module(ranks)
 spec = importlib.util.spec_from_file_location('tiers', Path(__file__).resolve().parents[1]/'backend/main.py')
 tiers = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tiers)
+# "All" is calculated, so these tests rank on a list of each kind.
+MAIN = {'scenes': '1' * 32, 'performers': '2' * 32, 'studios': '3' * 32}
+
+
+def add_main_lists(store):
+    with store.db:
+        for kind, ident in MAIN.items():
+            store.db.execute("INSERT INTO views VALUES(?,?,'Main','{}',NULL)", (ident, kind))
 
 
 class LibraryFixture(unittest.TestCase):
@@ -88,15 +96,20 @@ class ReconciliationTest(LibraryFixture):
         self.store = tiers.Store(self.path.with_name('board.sqlite'))
         self.addCleanup(self.store.db.close)
         self.enterContext(patch.dict(sys.modules, rank_snapshot=ranks))
+        add_main_lists(self.store)
         self.enterContext(patch.object(tiers, '_instance', self.store))
         self.locate = self.enterContext(patch.object(ranks, 'database_path', return_value=self.path))
         self.kind = 'scenes'
         self.board = {}
 
     def call(self, op, **opts):
-        args = dict(kind=self.kind, op=op, view='all', rev=self.board.get('rev'),
+        args = dict(kind=self.kind, op=op, view=MAIN[self.kind], rev=self.board.get('rev'),
                     generation=self.board.get('generation'))
         args.update(opts)
+        if args['view'] in MAIN.values():
+            args['view'] = MAIN[args['kind']]
+        if args['view'] == 'draft':
+            args.setdefault('list', MAIN[args['kind']])
         result = tiers.run(dict(args=args, server_connection={'Host': 'localhost'}))
         if 'generation' in result:
             self.board = result
@@ -114,7 +127,7 @@ class ReconciliationTest(LibraryFixture):
         db.close()
 
     def ranked(self, key):
-        return self.call('rankContext', item=key)['lists']
+        return [x for x in self.call('rankContext', item=key)['lists'] if x['id'] != 'all']
 
     def refresh(self, keys):
         return self.call('open', ids=keys, signature='{}', resume=True, include_rows=False)
@@ -125,10 +138,10 @@ class ReconciliationTest(LibraryFixture):
         before = self.path.read_bytes()
         rev = self.board['rev']
         result = self.refresh(['1', '4'])
-        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '4'])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'S'), ['1', '4'])
         self.assertEqual(result['rows']['S'], ['1', '4'])
         self.assertEqual(result['rev'], rev + 1)
-        self.assertEqual(self.call('library', snapshot=True)['snapshot']['rows'], result['rows'])
+        self.assertEqual(self.call('library', snapshot=True, view='all')['snapshot']['rows'], result['rows'])
         self.assertEqual([(x['rank'], x['population']) for x in self.ranked('4')], [(2, 2)])
         self.assertEqual(self.ranked('2'), [])
         self.assertEqual(self.call('cardTiers', ids=['2'])['cards'], {})
@@ -170,7 +183,7 @@ class ReconciliationTest(LibraryFixture):
         store = tiers.Store(self.path.with_name('board.sqlite'))
         self.addCleanup(store.db.close)
         self.enterContext(patch.object(tiers, '_instance', store))
-        self.assertEqual(self.call('library', snapshot=True)['snapshot']['rows']['S'], ['1', '4'])
+        self.assertEqual(self.call('library', snapshot=True, view='all')['snapshot']['rows']['S'], ['1', '4'])
         for index in range(40):
             key = str(index + 10)
             self.call('open', ids=[key], view='draft', signature='filtered')
@@ -183,14 +196,14 @@ class ReconciliationTest(LibraryFixture):
     def test_no_check_for_matching_board_filtered_views_or_candidate_draws(self):
         self.populate(['1', '2'])
         self.assertNotIn('rows', self.refresh(['2', '1']))
-        self.call('library', snapshot=True)
+        self.call('library', snapshot=True, view='all')
         self.call('rankContext', item='1')
         self.call('scores')
         self.call('cardTiers', ids=['2'])
         for op in ('next', 'sort', 'unskip'):
             self.call(op, ids=[], signature='{}')
         saved = self.call('saveView', filters={}, name='Test')['id']
-        for view, signature in [('draft', '{}'), (saved, '{}'), ('all', '{"q":"filtered"}')]:
+        for view, signature in [('draft', '{}'), (MAIN['scenes'], '{"q":"filtered"}')]:
             self.call('open', ids=[], view=view, signature=signature)
         self.locate.assert_not_called()
         self.assertEqual(self.board['rev'], 2)
@@ -205,7 +218,7 @@ class ReconciliationTest(LibraryFixture):
         self.edit_library('UPDATE schema_migrations SET dirty=1')
         self.assertNotIn('rows', self.refresh(['1', '4']))
         self.assertEqual(self.board['rev'], 3)
-        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '2', '4'])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'S'), ['1', '2', '4'])
 
     def test_concurrent_edit_during_verification_invalidates_a_resumed_check(self):
         self.populate(['1', '2'])
@@ -218,8 +231,8 @@ class ReconciliationTest(LibraryFixture):
         self.locate.side_effect = edit
         with self.assertRaisesRegex(ValueError, 'another tab'):
             self.refresh(['1'])
-        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['2'])
-        self.assertEqual(self.store.ordered('scenes', 'all', 'A'), ['1'])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'S'), ['2'])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'A'), ['1'])
 
     def test_undo_uses_the_next_live_neighbor_and_skips_deleted_moves(self):
         self.populate(['1', '2', '4'])
@@ -229,7 +242,7 @@ class ReconciliationTest(LibraryFixture):
         result = self.refresh(['1', '4'])
         self.assertEqual(result['undo']['anchor'], '4')
         self.call('undo')
-        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1', '4'])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'S'), ['1', '4'])
         self.call('undo')
         self.call('undo')
         self.assertIsNone(self.board['undo'])

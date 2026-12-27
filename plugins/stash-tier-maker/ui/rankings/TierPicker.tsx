@@ -14,13 +14,15 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
   const [rating, setRating] = useState<Element>();
   const [saving, setSaving] = useState(false);
   const toast = api.hooks?.useToast?.();
-  const [picked, pick] = useState('all');
+  const [picked, pick] = useState('');
   useUnloadWarning(saving);
-  // All is always offered; other lists only once the item is on them.
-  const view = placement.lists.some((x) => x.id === picked) ? picked : 'all';
+  // Start on a list the item is already on.
+  const { choices } = placement;
+  const view = choices.some((x) => x.id === picked)
+    ? picked
+    : (placement.lists.find((x) => x.id !== 'all') ?? choices[0])?.id;
   const held = placement.lists.find((x) => x.id === view)?.tier;
   const current = placement.tiers.find((t) => t.id === held);
-  const lists = placement.lists.filter((x) => x.id !== 'all');
   const action =
     (current ? 'Move ' : 'Place ') +
     label(kind).toLowerCase() +
@@ -70,26 +72,24 @@ export function TierPicker({ kind, item, rating100, placement, refresh }: Picker
     <>
       <span ref={marker} hidden />
       {rating &&
+        view &&
         api.ReactDOM.createPortal(
           <Fragment>
-            {lists.length > 0 && (
-              <api.libraries.Bootstrap.Form.Control
-                as="select"
-                size="sm"
-                className="input-control tm-tier-list"
-                aria-label="Tier list"
-                value={view}
-                disabled={saving}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => pick(e.target.value)}
-              >
-                <option value="all">{'All ' + kind}</option>
-                {lists.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </api.libraries.Bootstrap.Form.Control>
-            )}
+            <api.libraries.Bootstrap.Form.Control
+              as="select"
+              size="sm"
+              className="input-control tm-tier-list"
+              aria-label="Tier list"
+              value={view}
+              disabled={saving}
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => pick(e.target.value)}
+            >
+              {choices.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </api.libraries.Bootstrap.Form.Control>
             <TierMenu
               id={'tm-tier-' + kind + '-' + item}
               tiers={placement.tiers}

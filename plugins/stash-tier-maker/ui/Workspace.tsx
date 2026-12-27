@@ -35,6 +35,7 @@ export function Workspace(props: SessionOptions) {
   const session = useBoardSession(props);
   const {
     board,
+    computed,
     eligible,
     playTimes,
     reload,
@@ -172,13 +173,15 @@ export function Workspace(props: SessionOptions) {
           {!focus && dirty && <small className="vf-unsaved">Unsaved</small>}
           {!focus && !!items.length && <ActionsMenu items={items} id="tm-view-actions" />}
           <ActionButton title="Refresh board" glyph="Sync" disabled={locked} compact onClick={reload} />
-          <ActionButton
-            title="Undo"
-            glyph="Undo"
-            disabled={disabled || !canUndo}
-            compact="adaptive"
-            onClick={() => act('undo', {})}
-          />
+          {!computed && (
+            <ActionButton
+              title="Undo"
+              glyph="Undo"
+              disabled={disabled || !canUndo}
+              compact="adaptive"
+              onClick={() => act('undo', {})}
+            />
+          )}
           {!focus && (
             <ActionButton
               title="Edit tiers"
@@ -227,12 +230,13 @@ export function Workspace(props: SessionOptions) {
             target={!focus && props.selection.target}
             filtered={view !== 'all'}
             focus={focus}
-            enter={enter}
+            enter={computed ? undefined : enter}
+            computed={computed}
             kind={kind}
             board={board}
             visible={eligible}
             playTimes={playTimes}
-            busy={readOnly}
+            busy={readOnly || computed}
             opening={opening}
             saving={saving}
             placementStatus={placementStatus}

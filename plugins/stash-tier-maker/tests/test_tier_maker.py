@@ -7,6 +7,14 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location('tiers', Path(__file__).resolve().parents[1]/'backend/main.py')
 tiers = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tiers)
+# "All" is calculated, so these tests rank on a list of each kind.
+MAIN = {'scenes': '1' * 32, 'performers': '2' * 32, 'studios': '3' * 32}
+
+
+def add_main_lists(store):
+    with store.db:
+        for kind, ident in MAIN.items():
+            store.db.execute("INSERT INTO views VALUES(?,?,'Main','{}',NULL)", (ident, kind))
 
 
 class BoardTest(unittest.TestCase):
@@ -16,20 +24,25 @@ class BoardTest(unittest.TestCase):
         self.path = Path(tmp.name)/'tier-maker.sqlite3'
         self.store = tiers.Store(self.path)
         self.addCleanup(lambda: self.store.db.close())
-        self.kind, self.view = 'scenes', 'all'
+        add_main_lists(self.store)
+        self.kind, self.view = 'scenes', MAIN['scenes']
         self.board = {}
 
     def call(self, op, **args):
         data = dict(kind=self.kind, op=op, view=self.view, rev=self.board.get('rev'),
                     generation=self.board.get('generation'))
         data.update(args)
+        if data['view'] in MAIN.values():
+            data['view'] = MAIN[data['kind']]
+        if data['view'] == 'draft':
+            data.setdefault('list', MAIN[data['kind']])
         result = self.store.request(data)
         if 'generation' in result:
             self.board = result
         return result
 
-    def open(self, ids, view='all', kind='scenes', signature='{}'):
-        self.kind, self.view = kind, view
+    def open(self, ids, view=None, kind='scenes', signature='{}'):
+        self.kind, self.view = kind, view or MAIN[kind]
         return self.call('open', ids=list(ids), signature=signature)
 
     def test_upgrading_adds_an_independent_studio_board_with_shared_saved_placements(self):
@@ -46,12 +59,12 @@ class BoardTest(unittest.TestCase):
         self.open([1], saved, 'studios', '{"q":"North"}')
         self.call('move', item=1, tier='B')
         self.assertEqual(self.open([1, 2], kind='studios')['rows']['B'], [])
-        self.assertEqual(self.call('rankContext', item=1)['lists'][0]['id'], saved)
+        self.assertEqual(self.call('rankContext', item=1)['lists'][1]['id'], saved)
         self.open([1], saved, 'studios', '{"q":"North"}')
         self.call('undo')
-        self.assertEqual(self.store.ordered('studios', 'all', 'B'), [])
-        self.assertEqual(self.store.ordered('scenes', 'all', 'S'), ['1'])
-        self.assertEqual(self.store.ordered('performers', 'all', 'A'), ['1'])
+        self.assertEqual(self.store.ordered('studios', MAIN['studios'], 'B'), [])
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'], 'S'), ['1'])
+        self.assertEqual(self.store.ordered('performers', MAIN['performers'], 'A'), ['1'])
 
     def test_each_list_ranks_an_item_on_its_own(self):
         saved = self.call('saveView', name='Films', filters={})['id']
@@ -66,8 +79,9 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.open([1, 2, 3], saved)['rows']['S'], ['3'])
         self.assertEqual(self.open([1, 2, 3], saved)['rows']['F'], ['1'])
         found = self.call('rankContext', item='1')['lists']
-        self.assertEqual([(x['id'], x['tier'], x['rank'], x['population']) for x in found],
-                         [('all', 'S', 1, 3), (saved, 'F', 2, 2)])
+        self.assertEqual(found[0]['id'], 'all')
+        self.assertEqual([(x['id'], x['tier'], x['rank'], x['population']) for x in found[1:]],
+                         [(saved, 'F', 2, 2), (MAIN['scenes'], 'S', 1, 3)])
         self.assertEqual(found[1]['name'], 'Films')
 
     def test_scores_fall_in_tier_bands_weighted_by_list_size(self):
@@ -94,10 +108,10 @@ class BoardTest(unittest.TestCase):
         self.open([1, 2, 3])
         for key in '123':
             self.call('move', item=key, tier='A')
-        copy = self.call('saveView', name='Some', filters={'q': 'x'}, fromView='all')['id']
+        copy = self.call('saveView', name='Some', filters={'q': 'x'}, fromView=MAIN['scenes'])['id']
         pending = self.call('scores')
         self.assertEqual(pending['pending'], ['Some'])
-        self.assertEqual(len(self.call('rankContext', item='1')['lists']), 1)
+        self.assertEqual([x.get('name') for x in self.call('rankContext', item='1')['lists']], [None, 'Main'])
         self.assertEqual(self.open([1, 3], copy, signature='{"q":"x"}')['rows']['A'], ['1', '3'])
         self.assertEqual(self.call('scores')['pending'], [])
         self.assertEqual(self.open([1, 2, 3])['rows']['A'], ['1', '2', '3'])
@@ -108,7 +122,7 @@ class BoardTest(unittest.TestCase):
         saved = self.call('saveView', name='Fresh', filters={})['id']
         self.assertEqual(self.open([1, 2], saved)['rows']['A'], [])
         self.call('move', item='2', tier='S')
-        self.call('deleteView', id=saved, view='all')
+        self.call('deleteView', id=saved, view=MAIN['scenes'])
         self.assertIsNone(self.store.one('SELECT 1 FROM placements WHERE view=?', saved))
 
     def test_the_shared_ranking_of_an_older_database_is_copied_into_every_list(self):
@@ -128,14 +142,17 @@ class BoardTest(unittest.TestCase):
         store = tiers.Store(path)
         self.addCleanup(store.db.close)
         self.assertTrue(path.with_name('shared.sqlite3.v1-backup').exists())
-        self.assertEqual(store.ordered('scenes', 'all', 'S'), ['1'])
+        # The shared ranking becomes a list of its own, so "All" can be calculated.
+        general = store.one("SELECT id FROM views WHERE name='General'")[0]
+        self.assertTrue(path.with_name('shared.sqlite3.all-backup').exists())
+        self.assertEqual(store.ordered('scenes', general, 'S'), ['1'])
         self.assertEqual(store.ordered('scenes', 'v', 'A'), ['2'])
         board = store.request(dict(kind='scenes', op='open', view='v', ids=['2', '3'], signature='{"q":"a"}'))
         self.assertEqual((board['rows']['S'], board['rows']['A'], board['hand']), ([], ['2'], ['3']))
         store.db.close()
         again = tiers.Store(path)
         self.addCleanup(again.db.close)
-        self.assertEqual(again.ordered('scenes', 'all', 'S'), ['1'])
+        self.assertEqual(again.ordered('scenes', general, 'S'), ['1'])
 
     def test_saved_boards_get_bands_and_bad_cutoffs_are_refused(self):
         self.store.db.execute("UPDATE boards SET tiers=? WHERE kind='scenes'", (tiers.encode(
@@ -187,7 +204,7 @@ class BoardTest(unittest.TestCase):
                 self.assertEqual((result['rev'], result['tier']), (rev+1, 'A'))
                 self.assertIn(result['score'], range(1, 101))
             self.assertEqual(self.call('setTier', item=1, tier='A', rev=3), dict(rev=3, tier='A'))
-            self.assertEqual(self.store.ordered(kind, 'all', 'A'), ['3', '1', '2'])
+            self.assertEqual(self.store.ordered(kind, MAIN[kind], 'A'), ['3', '1', '2'])
             self.assertIsNone(self.store.one('SELECT 1 FROM sessions WHERE kind=?', kind))
             with self.assertRaisesRegex(ValueError, 'board changed'):
                 self.call('setTier', item=1, tier='B', rev=2)
@@ -198,9 +215,9 @@ class BoardTest(unittest.TestCase):
             self.open([1, 2, 3], kind=kind)
             self.assertEqual(self.board['hand'], ['1'])
             self.assertEqual(self.call('undo')['hand'], [])
-            self.assertEqual(self.store.ordered(kind, 'all', 'B'), ['1'])
+            self.assertEqual(self.store.ordered(kind, MAIN[kind], 'B'), ['1'])
             self.call('undo')
-            self.assertEqual(self.store.ordered(kind, 'all', 'A'), ['3', '1', '2'])
+            self.assertEqual(self.store.ordered(kind, MAIN[kind], 'A'), ['3', '1', '2'])
             self.assertEqual(self.call('undo')['hand'], ['2'])
 
     def test_detail_placement_respects_the_current_hand_and_skipped_cards_on_reopen(self):
@@ -258,7 +275,7 @@ class BoardTest(unittest.TestCase):
     def test_sizes_and_resume(self):
         for kind,n in [('scenes',11310),('performers',3776),('studios',1600),('scenes',50000)]:
             ids = range(1,n+1)
-            view='draft' if n==50000 else 'all'
+            view='draft' if n==50000 else MAIN['scenes']
             board = self.open(ids,view,kind)
             self.assertEqual(len(board['hand']),25)
             self.assertEqual(board['remaining'],n-25)
@@ -271,7 +288,7 @@ class BoardTest(unittest.TestCase):
     def test_upcoming_is_a_peek_and_survives_moves_skips_and_back(self):
         ids = list(range(1, 58))
         for kind in ('scenes', 'performers', 'studios'):
-            for view, order in [('all', ''), ('draft', '-rating')]:
+            for view, order in [(MAIN['scenes'], ''), ('draft', '-rating')]:
                 args = dict(ids=ids, signature='{}', order=order)
                 board = self.open(ids, view, kind)
                 if order:
@@ -302,42 +319,27 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(second['hand'][0], '27')
         self.assertNotIn('26', second['hand'])
 
-    def test_library_snapshot_is_read_only_scoped_and_excludes_other_view_placements(self):
-        first = self.call('library', snapshot=True)['snapshot']
-        self.assertNotIn('generation', first)
-        self.assertEqual(first['hand'], [])
-        self.assertFalse(self.store.one('SELECT 1 FROM sessions'))
-        ids = list(range(1, 10001))
-        for kind in ('scenes', 'performers', 'studios'):
-            self.open(ids, kind=kind)
-            opts = dict(ids=ids, signature='{}', order='-rating')
-            self.call('sort', **opts)
-            self.call('skip', item='1')
-            self.open([2], view='draft', kind=kind)
-            self.call('move', item='2', tier='A')
-            self.assertNotIn('snapshot', self.call('library', snapshot=True))
-            self.view = 'all'
-            changes = self.store.db.total_changes
-            self.assertNotIn('snapshot', self.call('library'))
-            snap = self.call('library', snapshot=True)['snapshot']
-            self.assertEqual(self.store.db.total_changes, changes)
-            self.assertEqual(snap['rows']['A'], ['2'])
-            self.assertEqual(snap['order'], '-rating')
-            self.assertEqual(snap['hand'], list(map(str, range(3, 26))))
-            self.assertNotIn('bag', snap)
-            self.board = snap
-            move = self.call('move', item='3', tier='S')
-            with self.assertRaisesRegex(ValueError, 'another tab'):
-                self.call('open', **opts, resume=True, include_rows=False, generation=snap['generation'])
-            resumed = self.call('open', **opts, resume=True, include_rows=False)
-            self.assertNotIn('rows', resumed)
-            self.assertEqual(resumed['rev'], move['rev'])
-            self.assertEqual(resumed['skipped'], 1)
-            self.assertEqual(resumed['back'], 'single')
-            self.assertEqual(resumed['remaining'], 9975)
-            full = self.call('open', **opts)
-            self.assertEqual(full['rows']['S'], ['3'])
-            self.assertEqual(resumed, {k: v for k, v in full.items() if k not in ('tiers', 'rows')})
+    def test_all_is_calculated_from_every_list_and_cannot_be_ranked_on(self):
+        saved = self.call('saveView', name='Films', filters={})['id']
+        self.open([1, 2, 3])
+        self.call('move', item='1', tier='B')
+        self.call('move', item='2', tier='S')
+        self.open([1, 2, 3], saved)
+        self.call('move', item='3', tier='A')
+        changes = self.store.db.total_changes
+        board = self.open([1, 2, 3], 'all')
+        self.assertEqual({tier: keys for tier, keys in board['rows'].items() if keys},
+                         {'S': ['2'], 'A': ['3'], 'B': ['1']})
+        self.assertEqual(board['scores'], self.call('scores')['scores'])
+        self.assertEqual((board['hand'], board['remaining']), ([], 0))
+        snap = self.call('library', snapshot=True, view='all')['snapshot']
+        self.assertEqual(snap['rows'], board['rows'])
+        self.assertNotIn('generation', snap)
+        self.assertEqual(self.store.db.total_changes, changes)
+        for op, opts in [('move', dict(item='1', tier='S')), ('undo', {}), ('next', {}),
+                         ('setTier', dict(item='1', tier='S', view='all'))]:
+            with self.assertRaisesRegex(ValueError, 'calculated'):
+                self.call(op, ids=[1], signature='{}', **opts)
 
     def test_sort_redraws_from_full_pool_preserving_ranks_and_skips(self):
         ids = [str(n) for n in range(60, 0, -1)]
@@ -353,7 +355,7 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(ordered['skipped'], 1)
         self.assertEqual(ordered['rows']['A'], [ranked])
         self.assertEqual(ordered['undo']['item'], ranked)
-        self.assertEqual(self.call('library')['orders'], {'all': '-o_counter'})
+        self.assertEqual(self.call('library')['orders'], {MAIN['scenes']: '-o_counter'})
         self.assertEqual(self.call('library', kind='performers')['orders'], {})
         with self.assertRaisesRegex(ValueError, 'Candidate order changed'):
             self.open(ids)
@@ -378,7 +380,7 @@ class BoardTest(unittest.TestCase):
             for order, expected in [('-play_duration', ids), ('play_duration', ids[::-1])]:
                 args = dict(ids=expected, order=order, signature='{}')
                 self.assertEqual(self.call('sort', **args)['hand'], expected)
-                self.assertEqual(self.call('library')['orders']['all'], order)
+                self.assertEqual(self.call('library')['orders'][self.view], order)
                 self.assertEqual(self.call('open', **args)['hand'], expected)
 
     def test_sorted_revisit_respects_order_after_individual_skips(self):
@@ -443,7 +445,7 @@ class BoardTest(unittest.TestCase):
         before = self.call('open', **args)
         self.call('moveView', id=self.view, folder=folder)
         result = self.call('renameView', id=self.view, name='  Renamed  ')
-        self.assertEqual(result['views'], [dict(id=self.view, name='Renamed', kind='performers',
+        self.assertEqual([v for v in result['views'] if v['id'] not in MAIN.values()], [dict(id=self.view, name='Renamed', kind='performers',
                                                 filters={'q': 'Alex'}, folder=folder)])
         self.assertEqual(result['orders'][self.view], args['order'])
         with self.assertRaisesRegex(ValueError, 'Unknown folder'):
@@ -492,7 +494,7 @@ class BoardTest(unittest.TestCase):
         other = self.call('saveView', name='Other', filters={})['id']
         self.open(['1'], view=other)
         self.call('move', item='1', tier='A')
-        self.view = 'all'
+        self.view = MAIN['scenes']
         self.call('open', **args)
         with self.assertRaisesRegex(ValueError, 'another tab'):
             self.call('unskip', generation=second['generation']-1, **args)
@@ -556,7 +558,7 @@ class BoardTest(unittest.TestCase):
         ids = list(range(1,103))
         self.open(ids)
         self.call('move',item=self.board['hand'][0],tier='B')
-        last = self.store.ordered('scenes','all','B')[0]
+        last = self.store.ordered('scenes', MAIN['scenes'],'B')[0]
         ordered=[last]
         while self.board['hand']:
             key=self.board['hand'][0]
@@ -564,7 +566,7 @@ class BoardTest(unittest.TestCase):
             ordered.insert(-1,key)
             if not self.board['hand']:
                 self.call('next',ids=ids,signature='{}')
-        self.assertEqual(self.store.ordered('scenes','all','B'),ordered)
+        self.assertEqual(self.store.ordered('scenes', MAIN['scenes'],'B'),ordered)
 
     def test_stale_and_rollback(self):
         b = self.open([1,2,3])

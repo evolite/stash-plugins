@@ -19,7 +19,8 @@ The main link opens the library. **Scenes** and **Performers** each have their o
 
 ## Rank items
 
-- Choose **All scenes** or **All performers**. Existing ratings do not seed the board. The bottom strip starts with up to 25 random unplaced matches.
+- Create a tier list, or open one. Existing ratings do not seed the board. The bottom strip starts with up to 25 random unplaced matches.
+- **All scenes**, **All performers** and **All studios** are calculated from your lists: every ranked item sits in the tier its combined score reaches, best first. They can't be ranked on. **Review ratings…** there applies everything.
 - When you return to either full board, your saved tiers and unfinished batch appear while Stash checks for changes. You can preview tiles and drag loaded items during this check. Counts, sorting, new batches and rating review become available once matching finishes.
 - Use **Sort by** to draw the first 25 from the full matching pool. Both boards support O-count, play count, play time, Stash rating and date added. **Play time** uses recorded playback time. For performers it adds up the time played across all their scenes, including shared scenes. Performers also support scene count and name. Scenes also support title, release date and last played. The arrow reverses the order. Each tier list remembers its sort, and changing the order keeps skipped items deferred.
 - Each candidate shows its sort value in the draggable header. Play time is shown as hours, minutes and seconds. Performer play counts use distinct play timestamps across their scenes. Name and title sorts highlight the existing heading. Random has no sort value.
@@ -96,7 +97,7 @@ From this plugin’s source directory, run `python3 scripts/backup.py /path/to/s
 
 ### Coming from the original Tier Maker
 
-This fork reads the original database. On first start it saves a copy as `data/tier-maker.sqlite3.v1-backup`, keeps the shared ranking as **All**, and gives every saved tier list the placements that match its filters. A list is trimmed to its matches the first time you open it, and doesn't count toward ratings before that. The original plugin can't read the upgraded database.
+This fork reads the original database. On first start it saves a copy as `data/tier-maker.sqlite3.v1-backup`, moves the shared ranking to a list called **General**, and gives every saved tier list the placements that match its filters. A list is trimmed to its matches the first time you open it, and doesn't count toward ratings before that. The original plugin can't read the upgraded database.
 
 To migrate from a manual installation, back up the database and move the old plugin directory outside the plugins folder with Stash stopped. Restart Stash and install from the plugin source. To restore, stop Stash and put the backup in a clean `data/` directory as `tier-maker.sqlite3`. Never copy a live `.ipc/` directory.
 

@@ -61,7 +61,7 @@ async function openingBoard(rows, open, moves = []) {
   const render = async () => {
     await new Promise(setImmediate);
     index = 0;
-    ui.Workspace({selection: {kind: 'scenes', view: 'all', filters: {}},
+    ui.Workspace({selection: {kind: 'scenes', view: 'draft', edited: 'a'.repeat(32), filters: {}},
       history: {location: {}}, collapsed: true, setLibrary() {}});
     return rendered;
   };
@@ -69,7 +69,7 @@ async function openingBoard(rows, open, moves = []) {
   const cleanup = effect();
   return {render, cleanup, requests, pool, next};
 }
-test('All scenes renders a resumable board and saves a drag before matching finishes', async () => {
+test('a list renders a resumable board and saves a drag before matching finishes', async () => {
   const {render, cleanup, requests, pool, next} = await openingBoard({ S: ['1'] });
   const early = await render();
   assert.equal(early.opening, true);

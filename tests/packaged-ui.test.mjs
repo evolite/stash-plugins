@@ -72,7 +72,7 @@ test('Tier Maker loads all detail links on mount without a popover or a second r
     };
     const all = { id: 'all', tier: 'S', rank: 2, population: 2 };
     const listed = { id: view, tier: 'S', rank: 1, population: 1, name: 'My list', folder: '' };
-    const snapshot = { rev: 5, tiers: [{ id: 'S' }], lists: matches ? [all, listed] : [all] };
+    const snapshot = { rev: 5, tiers: [{ id: 'S' }], lists: matches ? [all, listed] : [all], choices: [] };
     bundles.get('tier-maker').runInNewContext({
       window: { PluginApi },
       AbortController,

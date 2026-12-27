@@ -21,6 +21,8 @@ export type BoardProps = {
   board: {
     tiers: Tier[];
     rows: Rows;
+    // Combined scores, on the calculated board only.
+    scores?: Record<string, number>;
     generation: number;
     order?: string;
     hand: string[];
@@ -40,6 +42,7 @@ export type BoardProps = {
   entry: string;
   target?: string;
   focus?: TierFocus;
+  computed?: boolean;
   filtered?: boolean;
   enter?: (id: string) => void;
 };
@@ -78,10 +81,10 @@ export function Board(props: BoardProps) {
   );
   const cards = useItems(
     kind,
-    closed || focus ? [] : board.hand,
+    closed || focus || props.computed ? [] : board.hand,
     true,
     field,
-    closed || focus ? [] : board.upcoming,
+    closed || focus || props.computed ? [] : board.upcoming,
   );
   const thumbs = useItems(kind, dim.h ? tiles.filter((id) => !cards.map.has(id)) : [], false);
   const Native = useNativeCard(label(kind) + 'Card');
@@ -109,7 +112,9 @@ export function Board(props: BoardProps) {
         {jumpState === 'missing' && (
           <span role="status">This {label(kind).toLowerCase()} is no longer ranked.</span>
         )}
+        {props.computed && !focus && <span>Calculated from your tier lists</span>}
         {!focus &&
+          !props.computed &&
           (pending ? (
             <span role="status">{opening ? 'Checking matches…' : 'Matches unavailable'}</span>
           ) : (
@@ -188,7 +193,7 @@ export function Board(props: BoardProps) {
           <TilePreview {...preview} key={preview.id} kind={kind} Native={Native} setPreview={setPreview} />
         )}
 
-        {!focus && (
+        {!focus && !props.computed && (
           <CandidateTray
             {...props}
             viewport={viewport}

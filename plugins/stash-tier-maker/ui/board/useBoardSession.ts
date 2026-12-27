@@ -30,6 +30,8 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
   const { kind, view, filters, target } = selection;
   // A draft filters the list it was edited from, and ranks on that list.
   const list = view === 'draft' ? selection.edited || 'all' : view;
+  // "All" is calculated from every list: nothing is ranked on it.
+  const computed = list === 'all';
   const [board, setBoard] = useState(null),
     [matches, setMatches] = useState({ ids: new Set<string>(), playTimes: null });
   const eligible = matches.ids;
@@ -221,6 +223,7 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
   }
   return {
     board,
+    computed,
     attempt,
     eligible,
     playTimes: matches.playTimes,

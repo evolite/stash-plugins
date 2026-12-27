@@ -140,7 +140,32 @@ class Store:
                 tiers = json.loads(tiers)
                 if any("low" not in tier for tier in tiers):
                     self.db.execute("UPDATE boards SET tiers=? WHERE kind=?", (encode(with_floors(tiers)), kind))
+        self.release_all(path)
         self.lock = threading.Lock()
+
+    def release_all(self, path):
+        """"All" is calculated from the lists. A ranking made on it moves to a list."""
+        kinds = [r[0] for r in self.db.execute("SELECT DISTINCT kind FROM placements WHERE view='all'")]
+        if not kinds:
+            return
+        backup = path.with_name(path.name + ".all-backup")
+        if not backup.exists():
+            with closing(sqlite3.connect(backup)) as copy:
+                self.db.backup(copy)
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            for kind in kinds:
+                ident = uuid.uuid4().hex
+                self.db.execute("INSERT INTO views VALUES(?,?,'General','{}',NULL)", (ident, kind))
+                for table in ("placements", "candidate_orders"):
+                    self.db.execute(f"UPDATE {table} SET view=? WHERE kind=? AND view='all'", (ident, kind))
+                for table in ("sessions", "skip_history"):
+                    self.db.execute(f"DELETE FROM {table} WHERE kind=? AND view='all'", (kind,))
+                history = json.loads(self.db.execute("SELECT history FROM boards WHERE kind=?", (kind,)).fetchone()[0])
+                for step in history:
+                    if step.get("view", "all") == "all":
+                        step["view"] = ident
+                self.db.execute("UPDATE boards SET history=? WHERE kind=?", (encode(history), kind))
 
     def upgrade(self, path):
         """Move the single shared ranking into per-list placements."""
@@ -230,9 +255,9 @@ class Store:
                 self.query("INSERT OR REPLACE INTO views VALUES(?,?,?,?,?)",
                            ident, kind, name(a["name"]), encode(filters), target)
                 source = a.get("fromView")
-                if source and not a.get("id"):
+                origin = self.list_id(kind, source, a) if source and not a.get("id") else "all"
+                if origin != "all":
                     # "Save as" starts from the ranking on screen.
-                    origin = self.list_id(kind, source, a)
                     self.query("INSERT INTO placements SELECT kind,?,item,tier,pos FROM placements "
                                "WHERE kind=? AND view=?", ident, kind, origin)
                     self.query("INSERT INTO unpruned VALUES(?,?)", ident, kind)
@@ -288,7 +313,8 @@ class Store:
         return target
 
     def list_id(self, kind, view, a):
-        """The list whose placements a board shows. A draft edits its source list."""
+        """The list whose placements a board shows. A draft edits its source list.
+        "all" is no list: it is calculated from them."""
         key = a.get("list") or "all" if view == "draft" else view
         need(key == "all" or self.one("SELECT 1 FROM views WHERE kind=? AND id=?", kind, key),
              "Tier list was removed.")
@@ -354,12 +380,23 @@ class Store:
         cards = {}
         for key in keys & scores.keys():
             higher = bisect_left(ordered, -scores[key])
-            # The tier whose band the combined score falls in.
-            tier = next((t for t in tiers if values[key] >= t["low"] - 1e-9), tiers[-1])
+            tier = self.band(tiers, values[key])
             cards[key] = dict(score=scores[key], lists=counts[key],
                               band=tier["name"], color=tier["color"],
                               rank=higher + 1, total=len(ordered))
         return dict(ranked=bool(scores), cards=cards)
+
+    def band(self, tiers, value):
+        """The tier whose band a rating100 falls in."""
+        return next((t for t in tiers if value >= t["low"] - 1e-9), tiers[-1])
+
+    def overall(self, kind, tiers):
+        """Every ranked item in the tier its combined score reaches, best first."""
+        values = self.values(kind)
+        rows = {tier["id"]: [] for tier in tiers}
+        for key in sorted(values, key=lambda key: (-values[key], int(key))):
+            rows[self.band(tiers, values[key])["id"]].append(key)
+        return dict(tiers=tiers, rows=rows, scores={key: rating(value) for key, value in values.items()})
 
     def rank_context(self, kind, key):
         rev, tiers = self.tiers(kind)
@@ -368,20 +405,26 @@ class Store:
             "SELECT id,name,folder FROM views WHERE kind=? ORDER BY name COLLATE NOCASE", kind)}
         folders = {row["id"]: row for row in self.query("SELECT * FROM folders WHERE kind=?", kind)}
         found = []
-        for view in ["all", *names]:
+        rows = self.overall(kind, tiers)["rows"]
+        ordered = [(tier, k) for tier, keys in rows.items() for k in keys]
+        for index, (tier, k) in enumerate(ordered):
+            if k == key:
+                found.append(dict(id="all", tier=tier, rank=index + 1, population=len(ordered)))
+                break
+        for view, listed in names.items():
             rows = lists.get(view, [])
             for index, row in enumerate(rows):
                 if row[2] == key:
-                    entry = dict(id=view, tier=row[3], rank=index + 1, population=len(rows))
-                    if view != "all":
-                        folder, path = names[view]["folder"], []
-                        while folder in folders:
-                            path.insert(0, folders[folder]["name"])
-                            folder = folders[folder]["parent"]
-                        entry.update(name=names[view]["name"], folder=" / ".join(path))
-                    found.append(entry)
+                    folder, path = listed["folder"], []
+                    while folder in folders:
+                        path.insert(0, folders[folder]["name"])
+                        folder = folders[folder]["parent"]
+                    found.append(dict(id=view, tier=row[3], rank=index + 1, population=len(rows),
+                                      name=listed["name"], folder=" / ".join(path)))
                     break
-        return dict(rev=rev, tiers=tiers, lists=found)
+        # A detail page can place its item on any list.
+        choices = [dict(id=view, name=listed["name"]) for view, listed in names.items()]
+        return dict(rev=rev, tiers=tiers, lists=found, choices=choices)
 
     def inactive(self, kind, view=None):
         # Start with the small inactive index, even on heavily ranked boards.
@@ -403,15 +446,7 @@ class Store:
     def snapshot(self, kind, order):
         # Only unfiltered boards can show placements before Stash returns the matches.
         rev, tiers = self.tiers(kind)
-        result = dict(self.layout(kind, "all", tiers), rev=rev, order=order, hand=[])
-        session = self.one("SELECT generation,hand FROM sessions WHERE kind=? AND view='all' AND signature='{}'", kind)
-        if session:
-            # A candidate may have been placed elsewhere on this list since the last visit.
-            ranked = {key for row in result["rows"].values() for key in row}
-            ranked.update(key for key, tier in self.inactive(kind, "all").items() if tier in result["rows"])
-            result.update(generation=session["generation"],
-                          hand=[key for key in json.loads(session["hand"]) if key not in ranked])
-        return result
+        return dict(self.overall(kind, tiers), rev=rev, order=order, hand=[])
 
     def position(self, kind, view, tier, anchor=None, after=False):
         # Keep inactive slots in the physical order, including during rebalancing.
@@ -469,6 +504,7 @@ class Store:
         need(rev == a.get("rev"), "The board changed. Check the current tier and try again.")
         key, target = item(a["item"]), a["tier"]
         view = self.list_id(kind, a.get("view", "all"), a)
+        need(view != "all", "All is calculated from your tier lists. Choose one of them.")
         tiers = json.loads(tiers)
         need(target is None or any(t["id"] == target for t in tiers), "Unknown tier.")
         previous = self.previous(kind, view, key)
@@ -586,6 +622,18 @@ class Store:
             return dict(self.one("SELECT rev FROM boards WHERE kind=?", kind))
         board = self.one("SELECT * FROM boards WHERE kind=?", kind)
         rev, tiers, history = board["rev"], json.loads(board["tiers"]), json.loads(board["history"])
+        if listing == "all" and op != "configure":
+            need(op == "open", "All is calculated from your tier lists. Rank on one of them.")
+            if check and view != "draft" and a["signature"] == "{}":
+                anywhere, inactive = self.placed(kind, tiers)
+                pending = self.placement_check(rev, anywhere, inactive, history, set(map(item, a["ids"])))
+                if pending:
+                    return pending
+            if changes and changes.rev == rev:
+                self.reconcile(kind, changes, self.placed(kind, tiers)[0], history)
+                rev = self.save_board(kind, rev, tiers, history)
+            return dict(self.overall(kind, tiers), rev=rev, generation=0, hand=[], skipped=0, undo=None,
+                        move=None, remaining=0, order="", upcoming=[])
         draw = op in ("open", "next", "sort", "unskip")
         columns = "*" if draw else "generation,hand,deferred"
         session = self.one(f"SELECT {columns} FROM sessions WHERE kind=? AND view=?", kind, view)
@@ -626,7 +674,7 @@ class Store:
                 reconciled = True
             # Dormant slots in existing tiers stay out of the candidate tray
             # until Stash confirms a returning ID. Ignore slots in removed tiers.
-            if check and op == "open" and view == "all" and signature == "{}":
+            if check and op == "open" and view != "draft" and signature == "{}":
                 anywhere, inactive = self.placed(kind, tiers)
                 pending = self.placement_check(rev, anywhere, inactive, history, eligible)
                 if pending:
@@ -720,6 +768,9 @@ class Store:
             raise ValueError("Unknown Tier Maker operation.")
         if op in ("move", "undo", "configure"):
             rev = self.save_board(kind, rev, tiers, history)
+        if listing == "all":
+            return dict(self.overall(kind, tiers), rev=rev, generation=0, hand=[], skipped=0, undo=None,
+                        move=None, remaining=0, order="", upcoming=[])
         if op in ("skip", "move", "undo"):
             generation += 1
             self.query("UPDATE sessions SET generation=?,hand=?,deferred=? WHERE kind=? AND view=?",

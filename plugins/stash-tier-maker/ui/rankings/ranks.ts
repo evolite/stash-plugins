@@ -11,7 +11,12 @@ export type ListRank = {
   name?: string;
   folder?: string;
 };
-export type Placement = { rev: number; tiers: Tier[]; lists: ListRank[] };
+export type Placement = {
+  rev: number;
+  tiers: Tier[];
+  lists: ListRank[];
+  choices: { id: string; name: string }[];
+};
 
 export const readRank = (subject: Subject, signal: AbortSignal): Promise<Placement> =>
   rpc({ op: 'rankContext', ...subject }, signal);
