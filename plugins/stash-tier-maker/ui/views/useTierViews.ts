@@ -45,7 +45,7 @@ export function useTierViews(
     if (locked) return;
     if (
       op === 'deleteView' &&
-      !confirm('Delete this tier list and its candidate progress? All placements will remain.')
+      !confirm('Delete this tier list, its placements and its candidate progress? Other lists keep theirs.')
     )
       return;
 
