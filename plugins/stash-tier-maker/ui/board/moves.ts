@@ -1,11 +1,12 @@
-import { type Move, type Rows } from '../model';
+import { type Move, type Rows, type Tier } from '../model';
+import { bandTop } from './bands';
 
-// A list's score as a Stash rating100, matching the server: the tiers split the
-// scale evenly, and the item at `index` of `count` in tier `level` of `levels`
-// falls within that tier's band.
-export function listScore(level: number, levels: number, index: number, count: number) {
+// A list's score as a Stash rating100, matching the server: the item at `index`
+// of `count` in tier `level` falls that far down the tier's band.
+export function listScore(tiers: Tier[], level: number, index: number, count: number) {
+  const { low } = tiers[level];
   const within = (count - index - 0.5) / count;
-  return Math.max(1, Math.round(((levels - 1 - level + within) / levels) * 100));
+  return Math.max(1, Math.round(low + within * (bandTop(tiers, level) - low) + 1e-9));
 }
 
 export function moveRows(source: Rows, m: Move) {

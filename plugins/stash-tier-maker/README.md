@@ -64,9 +64,17 @@ Scene, performer and studio cards across Stash show each item's overall standing
 
 ## Edit tiers and apply ratings
 
-Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind and carry no rating range. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
+Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
 
-The tiers split 0–10 evenly, however many there are: with six, the top tier covers 8.3–10, the next 6.7–8.3, and so on. Inside a tier, items run left to right from the top of the band to the bottom: `(tier count − position + 0.5) / tier count` of the way up. Hover over a ranked tile to see its score within that list. Adding or removing a tier moves every band.
+Each tier has its own band of ratings: it starts at the tier's lowest rating and ends where the tier above begins. New boards use S 9.0, A 8.0, B 7.0, C 6.0, D 5.0 and F 4.0. Inside a tier, items run left to right from the top of the band to the bottom. Hover over a ranked tile to see its score within that list.
+
+**Edit tiers** shows the bands and lets you change them. Editing only moves the bands beside the change:
+
+- **Add above the top tier:** the two halve its band.
+- **Add between two tiers:** their range is split three ways.
+- **Add tier below:** it takes the room under the lowest rating, or half of the bottom band once that is 0.
+- **Remove a tier:** its neighbors share its band. The top or bottom tier just gives its band up.
+- **Reorder:** bands stay where they are.
 
 An item's Stash rating averages its score from every list it is on, each list counting in proportion to its size.
 

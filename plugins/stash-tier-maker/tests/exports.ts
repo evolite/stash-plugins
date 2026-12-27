@@ -21,7 +21,6 @@ export { scrollWindow } from '../ui/board/useBoardViewport';
 export { previewPosition } from '../ui/board/TilePreview';
 export { moveRows, listScore } from '../ui/board/moves';
 export { proposals, writeRatings } from '../ui/ratings/changes';
-export { addTier } from '../ui/board/Editor';
 export { describe, tierEntries as entries } from '../ui/views/entries';
 export { toggleGender, editableGenderFilters } from '../ui/views/genders';
 export { viewPath, readView, rankPath } from '../ui/views/navigation';
@@ -40,3 +39,4 @@ export { tierFocus, scoreRows, scoreDrop, adjacentDrop, changedScore } from '../
 export { startVisit } from '../ui/board/useTierFocus';
 export { nearestMatch } from '../ui/board/TierScope';
 export { useViewGuard } from '@shared/filters/unsaved';
+export { addTier, addBelow, removeTier, swapTiers, bandTop } from '../ui/board/bands';

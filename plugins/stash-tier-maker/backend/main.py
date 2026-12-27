@@ -23,8 +23,10 @@ SORTS = {
     "performers": COMMON_SORTS | {"name", "scenes_count"},
     "studios": {"name", "scenes_count", "performer_count", "child_count", "o_counter", "rating", "created_at"},
 }
+# Each tier keeps its floor, as a rating100; its band ends where the tier above begins.
+FLOORS = {"S+": 95, "S": 90, "A": 80, "B": 70, "C": 60, "D": 50, "F": 40}
 DEFAULTS = [
-    dict(id=name, name=name, color=color)
+    dict(id=name, name=name, color=color, low=FLOORS[name])
     for name, color in zip("SABCDF",
         ("#ff8282", "#ffb77a", "#ffe083", "#bdea8a", "#75d9a1", "#83c6fa"))
 ]
@@ -82,13 +84,24 @@ def validate_tiers(rows):
         need(re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", key) and key not in seen, "Invalid tier ID.")
         need(re.fullmatch(r"#[a-fA-F0-9]{6}", color), "Invalid tier color.")
         seen.add(key)
-        result.append(dict(id=key, color=color, name=name(row["name"])))
+        low, ceiling = row.get("low"), result[-1]["low"] if result else 100
+        need(type(low) is int and 0 <= low < ceiling, "Each tier's cut-off must be below the one above it.")
+        result.append(dict(id=key, color=color, name=name(row["name"]), low=low))
     return result
 
 
-def rating(share):
-    """A share of the 0–1 scale as a Stash rating100. Halves round up."""
-    return max(1, min(100, math.floor(share * 100 + 0.5)))
+def with_floors(tiers):
+    """Bands for a board saved before tiers had them: the usual cut-offs for the
+    usual names, otherwise an even split."""
+    floors = [FLOORS.get(tier["name"]) for tier in tiers]
+    if None in floors or any(a <= b for a, b in zip(floors, floors[1:])):
+        floors = [100 * (len(tiers) - 1 - i) // len(tiers) for i in range(len(tiers))]
+    return [dict(tier, low=low) for tier, low in zip(tiers, floors)]
+
+
+def rating(value):
+    """A point on the rating100 scale. Halves round up."""
+    return max(1, min(100, math.floor(value + 0.5 + 1e-9)))
 
 
 class PlacementCheck(NamedTuple):
@@ -123,6 +136,10 @@ class Store:
                 self.db.execute("ALTER TABLE folders ADD COLUMN parent TEXT")
             for kind in SORTS:
                 self.db.execute("INSERT OR IGNORE INTO boards VALUES (?,0,?,'[]')", (kind, encode(DEFAULTS)))
+            for kind, tiers in self.db.execute("SELECT kind,tiers FROM boards").fetchall():
+                tiers = json.loads(tiers)
+                if any("low" not in tier for tier in tiers):
+                    self.db.execute("UPDATE boards SET tiers=? WHERE kind=?", (encode(with_floors(tiers)), kind))
         self.lock = threading.Lock()
 
     def upgrade(self, path):
@@ -304,21 +321,23 @@ class Store:
 
     def scores(self, kind, lists=None):
         """rating100 per item."""
-        return {key: rating(share) for key, share in self.shares(kind, lists).items()}
+        return {key: rating(value) for key, value in self.values(kind, lists).items()}
 
-    def shares(self, kind, lists=None):
-        """Each item's share of the 0–1 scale. The tiers split it evenly, however
-        many there are; an item's place in its tier picks the point in that band."""
-        levels = len(self.tiers(kind)[1])
+    def values(self, kind, lists=None):
+        """Each item's unrounded rating100: its place in its tier picks the point
+        in that tier's band, averaged over lists by their size."""
+        tiers = self.tiers(kind)[1]
         totals = {}
         for rows in (self.rankings(kind) if lists is None else lists).values():
             held = Counter(row[0] for row in rows)
-            start = {level: i for i, level in reversed(list(enumerate(row[0] for row in rows)))}
-            for index, (level, _, key, _) in enumerate(rows):
-                within = (held[level] - (index - start[level]) - 0.5) / held[level]
+            place = Counter()
+            for level, _, key, _ in rows:
+                within = (held[level] - place[level] - 0.5) / held[level]
+                place[level] += 1
+                low, high = tiers[level]["low"], tiers[level - 1]["low"] if level else 100
                 total = totals.setdefault(key, [0, 0])
                 # A bigger list says more about where an item belongs.
-                total[0] += len(rows) * ((levels - 1 - level + within) / levels)
+                total[0] += len(rows) * (low + within * (high - low))
                 total[1] += len(rows)
         return {key: points / weight for key, (points, weight) in totals.items()}
 
@@ -327,8 +346,8 @@ class Store:
         need(isinstance(ids, list) and 1 <= len(ids) <= 500, "Expected 1–500 card IDs.")
         keys = {item(key) for key in ids}
         lists = self.rankings(kind)
-        shares = self.shares(kind, lists)
-        scores = {key: rating(share) for key, share in shares.items()}
+        values = self.values(kind, lists)
+        scores = {key: rating(value) for key, value in values.items()}
         tiers = self.tiers(kind)[1]
         counts = Counter(row[2] for rows in lists.values() for row in rows if row[2] in keys)
         ordered = sorted(-value for value in scores.values())
@@ -336,7 +355,7 @@ class Store:
         for key in keys & scores.keys():
             higher = bisect_left(ordered, -scores[key])
             # The tier whose band the combined score falls in.
-            tier = tiers[len(tiers) - 1 - int(shares[key] * len(tiers))]
+            tier = next((t for t in tiers if values[key] >= t["low"] - 1e-9), tiers[-1])
             cards[key] = dict(score=scores[key], lists=counts[key],
                               band=tier["name"], color=tier["color"],
                               rank=higher + 1, total=len(ordered))

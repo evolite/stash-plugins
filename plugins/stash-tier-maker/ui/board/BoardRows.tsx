@@ -41,9 +41,9 @@ export function BoardRows({
     const indexes = positions[tier.id];
     const held = focus ? 0 : board.rows[tier.id].length;
     const range = held
-      ? score(listScore(index, board.tiers.length, held - 1, held)) +
+      ? score(listScore(board.tiers, index, held - 1, held)) +
         '–' +
-        score(listScore(index, board.tiers.length, 0, held))
+        score(listScore(board.tiers, index, 0, held))
       : '';
     const on = dragging && mark?.key === tier.id;
     const last = on && mark.slot === ids.length && ids.length > 0 && ids.length % columns === 0;
@@ -94,7 +94,7 @@ export function BoardRows({
           {!ids.length && <span className="tm-empty">{on ? 'Drop here' : ''}</span>}
           {shown.map(({ id, i }) => {
             const position = indexes[i];
-            const estimate = focus ? tier.name : score(listScore(index, board.tiers.length, position, held));
+            const estimate = focus ? tier.name : score(listScore(board.tiers, index, position, held));
             const change =
               focus && mark?.placement && changedScore(focus, mark.placement, position, tier.value);
             const item = record(id);

@@ -3,7 +3,8 @@ export type Kind = (typeof kinds)[number];
 export const isKind = (value: string): value is Kind => kinds.some((kind) => kind === value);
 const labels = { scenes: 'Scene', performers: 'Performer', studios: 'Studio' };
 // `value` exists only on the score rows of a focused tier, never on a real one.
-export type Tier = { id: string; name: string; color: string; value?: number };
+// `low` is the tier's floor as a rating100; its band ends at the floor above.
+export type Tier = { id: string; name: string; color: string; low?: number; value?: number };
 export type TierLabel = Pick<Tier, 'name' | 'color'>;
 // A card's standing across every list. Null while nothing on the card's board is ranked.
 export type Standing = {

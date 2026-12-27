@@ -306,22 +306,39 @@ const tiers = [
 ];
 test('list scores place an item within its tier\'s band', () => {
   assert.deepEqual(
-    [0, 1, 2, 3].map((i) => t.listScore(0, 2, i, 4)),
-    [94, 81, 69, 56],
+    [0, 1, 2, 3].map((i) => t.listScore(tiers, 1, i, 4)),
+    [89, 86, 84, 81],
   );
-  assert.equal(t.listScore(0, 1, 0, 1), 50);
-  assert.equal(t.listScore(1, 2, 49999, 50000), 1);
+  assert.equal(t.listScore(tiers, 0, 0, 1), 95);
+  assert.equal(t.listScore([{ low: 0 }], 0, 49999, 50000), 1);
   const board = { tiers, rows: { S: ['4'], A: ['1', '2', '3'] } };
   const scores = { 4: 80, 1: 60, 2: 50, 3: 40, 9: 70 };
   const view = t.proposals(board, new Set(['2']), scores, 'view');
   assert.deepEqual({ ...view[0] }, { id: '2', tier: 'A', value: 50 });
   assert.equal(t.proposals(board, new Set(), scores, 'all').length, 5);
   assert.equal(t.proposals(board, new Set(['2']), {}, 'view').length, 0);
-  const plus = t.addTier(tiers, 0);
-  assert.deepEqual(
-    Array.from(plus, (tier) => tier.name),
-    ['S+', 'S', 'A'],
-  );
+});
+test('a tier edit only moves the bands beside it', () => {
+  const board = [
+    { id: 'S', name: 'S', low: 90 },
+    { id: 'A', name: 'A', low: 80 },
+    { id: 'B', name: 'B', low: 70 },
+    { id: 'C', name: 'C', low: 60 },
+  ];
+  const lows = (list) => Array.from(list, (tier) => tier.low);
+  assert.deepEqual(lows(t.addBelow(board)), [90, 80, 70, 60, 50]);
+  assert.deepEqual(lows(t.addBelow([{ id: 'S', name: 'S', low: 0 }])), [50, 0]);
+  const top = t.addTier(board, 0);
+  assert.deepEqual(lows(top), [95, 90, 80, 70, 60]);
+  assert.equal(top[0].name, 'S+');
+  // A 80–90 and B 70–80 split their 20 points three ways.
+  assert.deepEqual(lows(t.addTier(board, 2)), [90, 83, 77, 70, 60]);
+  assert.deepEqual(lows(t.removeTier(board, 1)), [85, 70, 60]);
+  assert.deepEqual(lows(t.removeTier(board, 0)), [80, 70, 60]);
+  assert.deepEqual(lows(t.removeTier(board, 3)), [90, 80, 70]);
+  const swapped = t.swapTiers(board, 1, 2);
+  assert.deepEqual(lows(swapped), [90, 80, 70, 60]);
+  assert.deepEqual(Array.from(swapped, (tier) => tier.name), ['S', 'B', 'A', 'C']);
 });
 test('a viewport bounds DOM size while preserving 50k global positions', () => {
   const rows = { S: [], A: Array.from({ length: 50000 }, (_, i) => String(i)) };
@@ -447,8 +464,8 @@ test('all boards have adjoining draggable tiles that open the native card on cli
       hand: [], remaining: 0 };
     const visible = new Set(['1', '2']);
     Board({ kind, board, visible });
-    assert.deepEqual(ranges, ['1.7–8.3', '']);
-    assert.deepEqual(estimates, ['5.0', '1.7']);
+    assert.deepEqual(ranges, ['9.2–9.8', '']);
+    assert.deepEqual(estimates, ['9.5', '9.2']);
         assert.equal(tiles[0].style.width, tiles[1].style.left);
     assert.equal(tiles[0].style.height, tiles[1].style.left);
     assert.equal(tiles[0].draggable, true);

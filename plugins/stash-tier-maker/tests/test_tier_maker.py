@@ -74,13 +74,13 @@ class BoardTest(unittest.TestCase):
         self.open([1, 2, 3])
         for key, tier in [('1', 'F'), ('2', 'F'), ('3', 'F')]:
             self.call('move', item=key, tier=tier)
-        # F is the lowest of six bands, so its items share 0 to 1.7.
-        self.assertEqual(self.call('scores')['scores'], {'1': 14, '2': 8, '3': 3})
+        # F's band is 4.0–5.0.
+        self.assertEqual(self.call('scores')['scores'], {'1': 48, '2': 45, '3': 42})
         saved = self.call('saveView', name='Pair', filters={})['id']
         self.open([1, 3], saved)
         self.call('move', item='3', tier='S')
         self.call('move', item='1', tier='A')
-        self.assertEqual(self.call('scores')['scores'], {'1': 38, '2': 8, '3': 38})
+        self.assertEqual(self.call('scores')['scores'], {'1': 63, '2': 45, '3': 63})
 
     def test_an_order_within_one_tier_changes_the_score(self):
         self.open([1, 2])
@@ -136,6 +136,21 @@ class BoardTest(unittest.TestCase):
         again = tiers.Store(path)
         self.addCleanup(again.db.close)
         self.assertEqual(again.ordered('scenes', 'all', 'S'), ['1'])
+
+    def test_saved_boards_get_bands_and_bad_cutoffs_are_refused(self):
+        self.store.db.execute("UPDATE boards SET tiers=? WHERE kind='scenes'", (tiers.encode(
+            [dict(id=n, name=n, color='#ffffff') for n in ('S+', 'S', 'A')]),))
+        self.store.db.execute("UPDATE boards SET tiers=? WHERE kind='studios'", (tiers.encode(
+            [dict(id=n, name=n, color='#ffffff') for n in ('Keep', 'Bin')]),))
+        self.store.db.commit()
+        again = tiers.Store(self.path)
+        self.addCleanup(again.db.close)
+        self.assertEqual([t['low'] for t in again.tiers('scenes')[1]], [95, 90, 80])
+        self.assertEqual([t['low'] for t in again.tiers('studios')[1]], [50, 0])
+        rows = again.tiers('scenes')[1]
+        for bad in [96, 100, -1, None, 1.5]:
+            with self.assertRaises(ValueError):
+                tiers.validate_tiers([rows[0], dict(rows[1], low=bad)])
 
     def test_cards_show_their_standing_among_everything_scored(self):
         self.assertEqual(self.call('cardTiers', ids=['1']), dict(ranked=False, cards={}))

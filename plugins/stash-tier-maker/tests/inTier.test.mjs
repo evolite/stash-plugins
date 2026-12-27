@@ -7,20 +7,20 @@ const t = app();
 function scoresOf({ tiers, rows }) {
   return Object.fromEntries(
     tiers.flatMap((tier, level) =>
-      rows[tier.id].map((id, i) => [id, t.listScore(level, tiers.length, i, rows[tier.id].length)]),
+      rows[tier.id].map((id, i) => [id, t.listScore(tiers, level, i, rows[tier.id].length)]),
     ),
   );
 }
 // A score inside the focused middle tier of the three-tier fixture.
-const middle = (index, count) => t.listScore(1, 3, index, count);
+const middle = (index, count) => t.listScore(fixture(0).tiers, 1, index, count);
 function proposals(board, eligible, ...args) {
   return t.proposals(board, eligible, scoresOf(board), ...args);
 }
 function fixture(count = 200) {
   const tiers = [
-    { id: 'up', name: 'Best' },
-    { id: 'middle', name: 'A' },
-    { id: 'down', name: 'Rest' },
+    { id: 'up', name: 'Best', low: 67 },
+    { id: 'middle', name: 'A', low: 33 },
+    { id: 'down', name: 'Rest', low: 0 },
   ];
   const ids = Array.from({ length: count }, (_, i) => String(i + 1));
   const rows = { up: ['u'], middle: ids, down: ['d'] };
