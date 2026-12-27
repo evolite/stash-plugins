@@ -275,7 +275,7 @@
   max-height: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
-  grid-auto-rows: 1fr;
+  grid-auto-rows: max-content;
   align-content: start;
 }
 .tm-side .performers .tm-strip {
