@@ -21,6 +21,7 @@ The main link opens the library. **Scenes** and **Performers** each have their o
 
 - Create a tier list, or open one. Existing ratings do not seed the board. The bottom strip starts with up to 25 random unplaced matches.
 - An item's own page offers only the tier lists whose filters match it.
+- **Unsorted** is a built-in list under each section. It offers whatever no other list's filters match, so every item has a list to be ranked on. What you rank there stays there, even if a later list matches it too.
 - **All scenes**, **All performers** and **All studios** are calculated from your lists: every ranked item sits in the tier its combined score reaches, best first. They can't be ranked on. **Review ratings…** there applies everything.
 - When you return to either full board, your saved tiers and unfinished batch appear while Stash checks for changes. You can preview tiles and drag loaded items during this check. Counts, sorting, new batches and rating review become available once matching finishes.
 - Use **Sort by** to draw the first 25 from the full matching pool. Both boards support O-count, play count, play time, Stash rating and date added. **Play time** uses recorded playback time. For performers it adds up the time played across all their scenes, including shared scenes. Performers also support scene count and name. Scenes also support title, release date and last played. The arrow reverses the order. Each tier list remembers its sort, and changing the order keeps skipped items deferred.

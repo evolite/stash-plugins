@@ -6,6 +6,7 @@ import { isKind, kinds, label, type Kind } from '../model';
 import { orderedRequest, type SessionOptions, type useBoardSession } from '../board/useBoardSession';
 import { boardFields, boardFilters, boardRules } from './boardFilters';
 import { boardSource } from './boardSource';
+import { REST } from './matching';
 import { describe, tierEntries } from './entries';
 import { filterKey } from './filterKey';
 import { viewPath } from './navigation';
@@ -92,6 +93,7 @@ export function useTierViews(
   const newKind = kinds.find((k) => dialog === 'new-' + k) ?? kind;
   const creating = dialog.startsWith('new-');
   const title =
+    (view === REST && 'Unsorted ' + kind) ||
     (editing && proposedTitle) ||
     editing?.name ||
     (filters.base && rules.length ? ruleSummary(boardFields(kind), rules) : describe(kind, filters));
@@ -144,7 +146,10 @@ export function useTierViews(
       id: k,
       label: label(k) + 's',
       glyph: label(k).toLowerCase(),
-      fixed: { id: 'all', group: k, name: 'All ' + k, active: kind === k && view === 'all' },
+      fixed: [
+        { id: 'all', group: k, name: 'All ' + k, active: kind === k && view === 'all' },
+        { id: REST, group: k, name: 'Unsorted ' + k, active: kind === k && view === REST },
+      ],
       createView: () => createView(k),
     })),
     navigate(next, replace) {
@@ -158,7 +163,7 @@ export function useTierViews(
         history[replace ? 'replace' : 'push'](target);
     },
     open(x) {
-      const libraryPath = x.id === 'all' ? path : { ...path, [x.group]: x.parent || '' };
+      const libraryPath = x.id === 'all' || x.id === REST ? path : { ...path, [x.group]: x.parent || '' };
       history.push(viewPath(x.group as Kind, x.id), { libraryPath });
     },
     async change(action, args) {

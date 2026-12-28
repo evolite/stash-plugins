@@ -20,6 +20,7 @@ import { label } from './model';
 import { Ratings } from './ratings/Ratings';
 import { boardFilters } from './views/boardFilters';
 import { boardSource } from './views/boardSource';
+import { REST } from './views/matching';
 import { NewTierListButton } from './views/NewTierListButton';
 import { suggestedTitle } from './views/suggestedTitle';
 import { useTierViews } from './views/useTierViews';
@@ -201,7 +202,7 @@ export function Workspace(props: SessionOptions) {
             onClick={() => setDialog('ratings')}
           />
         </header>
-        {!focus && (
+        {!focus && view !== REST && (
           <div className="tm-filters">
             <FilterBar
               source={source}

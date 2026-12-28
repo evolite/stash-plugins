@@ -16,7 +16,7 @@ export type Placement = {
   rev: number;
   tiers: Tier[];
   lists: ListRank[];
-  choices: { id: string; name: string; filters?: any }[];
+  choices: { id: string; name: string; filters?: any; rest?: boolean }[];
 };
 
 async function listMatches({ kind, item }: Subject, filters: any, signal: AbortSignal) {
@@ -36,6 +36,9 @@ async function listMatches({ kind, item }: Subject, filters: any, signal: AbortS
 export async function readRank(subject: Subject, signal: AbortSignal): Promise<Placement> {
   const placement: Placement = await rpc({ op: 'rankContext', ...subject }, signal);
   const choices = placement.choices || [];
-  const matches = await Promise.all(choices.map((x) => listMatches(subject, x.filters, signal)));
-  return { ...placement, choices: choices.filter((_, i) => matches[i]) };
+  const lists = choices.filter((x) => !x.rest);
+  const matches = await Promise.all(lists.map((x) => listMatches(subject, x.filters, signal)));
+  const matching = lists.filter((_, i) => matches[i]);
+  // Unsorted is for what no other list takes.
+  return { ...placement, choices: matching.length ? matching : choices.filter((x) => x.rest) };
 }

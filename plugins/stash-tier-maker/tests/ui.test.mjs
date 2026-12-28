@@ -22,7 +22,8 @@ test('the home route reads the library without matching candidates or opening a 
   const pane=tree.children[1].children.find(node=>node?.type?.name==='LibraryPane');
   const browser=pane.props.browser;
   assert.equal(browser.config.path.performers,'a');
-  assert.deepEqual(Array.from(browser.config.groups,g=>g.fixed.name),['All scenes','All performers','All studios']);
+  assert.deepEqual(Array.from(browser.config.groups,g=>g.fixed.map(x=>x.name).join()),
+    ['All scenes,Unsorted scenes','All performers,Unsorted performers','All studios,Unsorted studios']);
   const cleanup=effect();
   await new Promise(setImmediate);
   cleanup();

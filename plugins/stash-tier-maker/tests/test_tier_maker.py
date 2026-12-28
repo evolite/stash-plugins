@@ -84,6 +84,15 @@ class BoardTest(unittest.TestCase):
                          [(saved, 'F', 2, 2), (MAIN['scenes'], 'S', 1, 3)])
         self.assertEqual(found[1]['name'], 'Films')
 
+    def test_unsorted_is_a_built_in_list_that_scores_like_any_other(self):
+        self.open(['1', '2'], signature='{"rest":[]}', view='rest')
+        self.call('move', item='1', tier='S')
+        self.assertEqual(self.store.ordered('scenes', 'rest', 'S'), ['1'])
+        self.assertIn('1', self.call('scores')['scores'])
+        context = self.call('rankContext', item='1')
+        self.assertIn('Unsorted', [row.get('name') for row in context['lists']])
+        self.assertEqual([c['id'] for c in context['choices'] if c.get('rest')], ['rest'])
+
     def test_scores_fall_in_tier_bands_weighted_by_list_size(self):
         self.open([1, 2, 3])
         for key, tier in [('1', 'F'), ('2', 'F'), ('3', 'F')]:

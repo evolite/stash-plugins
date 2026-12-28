@@ -2,6 +2,7 @@ import { isKind, type Kind } from '../model';
 import { validBoardRules } from './boardFilters';
 import { filterKey } from './filterKey';
 import { genderLabels } from './genders';
+import { REST } from './matching';
 import { PATH } from '@shared/stash';
 
 export type Selection = {
@@ -65,7 +66,7 @@ export function readView({
   if (!isKind(kind) || rest.length) return null;
   const tier = new URLSearchParams(search).get('tier');
   const focus = tier ? { tier } : {};
-  if (view === 'all' || savedId.test(view)) {
+  if (view === 'all' || view === REST || savedId.test(view)) {
     const target = /^#item=([1-9]\d{0,18})$/.exec(hash)?.[1];
     return { kind, view, filters: {}, target, ...focus };
   }
@@ -93,6 +94,7 @@ export function importedPath() {
       last &&
       isKind(last.kind) &&
       (last.view === 'all' ||
+        last.view === REST ||
         savedId.test(last.view) ||
         (last.view === 'draft' && validFilters(last.filters, last.kind)))
     )

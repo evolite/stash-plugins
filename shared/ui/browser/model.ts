@@ -24,7 +24,7 @@ export type LibraryGroup = {
   id: string;
   label: string;
   glyph: string;
-  fixed?: LibraryEntry;
+  fixed?: LibraryEntry[];
   trackers?: boolean;
   createView?: () => void;
 };

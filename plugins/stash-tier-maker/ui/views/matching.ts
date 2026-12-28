@@ -69,7 +69,21 @@ export function candidateOrders(kind: Kind) {
   ];
 }
 
-export async function matching(kind: Kind, f: any, signal?: AbortSignal, order = '') {
+// The built-in "Unsorted" list: everything no saved list of its kind matches.
+export const REST = 'rest';
+export const restFilters = (views: any[], kind: Kind) => ({
+  rest: views.filter((v) => v.kind === kind).map((v) => v.filters),
+});
+
+type Pool = { ids: Set<string>; playTimes: Map<string, number> | null };
+
+export async function matching(kind: Kind, f: any, signal?: AbortSignal, order = ''): Promise<Pool> {
+  if (f.rest) {
+    const pool = await matching(kind, {}, signal, order);
+    for (const other of f.rest)
+      for (const id of (await matching(kind, other, signal)).ids) pool.ids.delete(id);
+    return pool;
+  }
   const ids = new Set<string>(),
     type = label(kind);
   const sort = order.replace(/^-/, '');

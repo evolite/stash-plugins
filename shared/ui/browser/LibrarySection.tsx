@@ -55,19 +55,20 @@ export function LibrarySection({
   const writable = !g.trackers && !current?.special;
   const activeLink = current?.special && rows.find(({ x, via }) => via === folder && x.active)?.x;
   const currentFolder = side && tree && !c.home ? null : b.here(g.id);
-  const fixed = g.fixed && (
+  const fixed = g.fixed?.map((entry) => (
     <button
+      key={entry.id}
       type="button"
       className="lb-all"
-      aria-current={g.fixed.active ? 'page' : undefined}
-      onClick={() => b.open(g.fixed)}
+      aria-current={entry.active ? 'page' : undefined}
+      onClick={() => b.open(entry)}
       {...b.drop(g.id)}
     >
       {side && libraryIcon(g.glyph)}
-      {g.fixed.name}
+      {entry.name}
       {!side && libraryIcon('right', 13)}
     </button>
-  );
+  ));
   const row = ({ x, depth, via }: Rows[number]) => {
     const canMove = !g.trackers && !x.special && !via;
     const dir = !!x.directory,

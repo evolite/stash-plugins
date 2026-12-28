@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from '@shared/stash';
 import { rpc } from '../api';
 import { errorText, type Move } from '../model';
 import { filterKey } from '../views/filterKey';
-import { matching } from '../views/matching';
+import { matching, REST, restFilters } from '../views/matching';
 import { rankPath, viewPath, type Selection } from '../views/navigation';
 import { moveRows } from './moves';
 
@@ -51,7 +51,7 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
   const readOnly = busy || !confirmed.current || (!opening && board?.remaining == null);
   const saved = library?.views.find((v: any) => v.kind === kind && v.id === view);
   const editing = saved || library?.views.find((v: any) => v.kind === kind && v.id === selection.edited);
-  const activeFilters = saved?.filters || filters;
+  const activeFilters = view === REST ? restFilters(library?.views || [], kind) : saved?.filters || filters;
   const signature = useMemo(() => filterKey(activeFilters), [activeFilters]);
   const close = () => setDialog('');
   const report = (e: any) => setError(errorText(e));
@@ -80,7 +80,10 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
       if (signal.aborted) return;
       setLibrary(lib);
       if (home) return;
-      const found = lib.views.find((v: any) => v.kind === kind && v.id === view);
+      const found =
+        view === REST
+          ? { filters: restFilters(lib.views, kind) }
+          : lib.views.find((v: any) => v.kind === kind && v.id === view);
       if (view !== 'all' && view !== 'draft' && !found) {
         history.replace(target ? rankPath(kind, 'all', target) : viewPath(kind));
         return;

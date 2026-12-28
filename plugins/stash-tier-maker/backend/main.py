@@ -60,6 +60,9 @@ def encode(obj):
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
+# The built-in list of everything no saved list matches.
+REST = "rest"
+
 def need(condition, message):
     if not condition:
         raise ValueError(message)
@@ -316,7 +319,7 @@ class Store:
         """The list whose placements a board shows. A draft edits its source list.
         "all" is no list: it is calculated from them."""
         key = a.get("list") or "all" if view == "draft" else view
-        need(key == "all" or self.one("SELECT 1 FROM views WHERE kind=? AND id=?", kind, key),
+        need(key in ("all", REST) or self.one("SELECT 1 FROM views WHERE kind=? AND id=?", kind, key),
              "Tier list was removed.")
         return key
 
@@ -403,6 +406,7 @@ class Store:
         lists = self.rankings(kind)
         names = {row["id"]: row for row in self.query(
             "SELECT id,name,folder,filters FROM views WHERE kind=? ORDER BY name COLLATE NOCASE", kind)}
+        names[REST] = dict(name="Unsorted", folder=None, filters="{}")
         folders = {row["id"]: row for row in self.query("SELECT * FROM folders WHERE kind=?", kind)}
         found = []
         rows = self.overall(kind, tiers)["rows"]
@@ -425,6 +429,8 @@ class Store:
         # The page narrows these to the lists whose filters match the item.
         choices = [dict(id=view, name=listed["name"], filters=json.loads(listed["filters"]))
                    for view, listed in names.items()]
+        # Unsorted has no filters: it takes what no other list matches.
+        choices[-1]["rest"] = True
         return dict(rev=rev, tiers=tiers, lists=found, choices=choices)
 
     def inactive(self, kind, view=None):
@@ -609,7 +615,7 @@ class Store:
         if op in ("library", "saveView", "deleteView", "saveFolder", "deleteFolder", "moveView", "moveItems", "renameView"):
             return self.library(a, kind)
         view = a.get("view", "all")
-        if view not in ("all", "draft"):
+        if view not in ("all", "draft", REST):
             if op == "open" and a.get("fromRank"):
                 # Another tab may have edited the saved search while Stash
                 # matched it. Don't reconcile its hand against an obsolete pool.
