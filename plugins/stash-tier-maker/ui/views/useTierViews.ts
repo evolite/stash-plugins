@@ -2,7 +2,7 @@ import { filterIdentity, ruleSummary, type FilterRule, useViewGuard } from '@sha
 import { libraryQuery, readLibraryPath, type LibraryPath, useLibraryBrowser } from '@shared/browser';
 import { PATH, api, useEffect, useMemo, useState } from '@shared/stash';
 import { rpc } from '../api';
-import { isKind, kinds, label, type Kind } from '../model';
+import { isKind, kinds, label, LISTS, type Kind } from '../model';
 import { orderedRequest, type SessionOptions, type useBoardSession } from '../board/useBoardSession';
 import { boardFields, boardFilters, boardRules } from './boardFilters';
 import { boardSource } from './boardSource';
@@ -94,6 +94,7 @@ export function useTierViews(
   const creating = dialog.startsWith('new-');
   const title =
     (view === REST && 'Unsorted ' + kind) ||
+    (view === LISTS && 'Rank ' + label(kind).toLowerCase() + ' lists') ||
     (editing && proposedTitle) ||
     editing?.name ||
     (filters.base && rules.length ? ruleSummary(boardFields(kind), rules) : describe(kind, filters));
@@ -149,6 +150,7 @@ export function useTierViews(
       fixed: [
         { id: 'all', group: k, name: 'All ' + k, active: kind === k && view === 'all' },
         { id: REST, group: k, name: 'Unsorted ' + k, active: kind === k && view === REST },
+        { id: LISTS, group: k, name: 'Rank lists', active: kind === k && view === LISTS },
       ],
       createView: () => createView(k),
     })),
@@ -163,7 +165,7 @@ export function useTierViews(
         history[replace ? 'replace' : 'push'](target);
     },
     open(x) {
-      const libraryPath = x.id === 'all' || x.id === REST ? path : { ...path, [x.group]: x.parent || '' };
+      const libraryPath = ['all', REST, LISTS].includes(x.id) ? path : { ...path, [x.group]: x.parent || '' };
       history.push(viewPath(x.group as Kind, x.id), { libraryPath });
     },
     async change(action, args) {

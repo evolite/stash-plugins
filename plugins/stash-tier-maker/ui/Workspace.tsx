@@ -16,7 +16,8 @@ import { useBoardSession, type SessionOptions } from './board/useBoardSession';
 import { useTierFocus } from './board/useTierFocus';
 import { ActionButton, icon } from './controls';
 import { Modal } from './Modal';
-import { label } from './model';
+import { ListBoard } from './lists/ListBoard';
+import { label, LISTS } from './model';
 import { Ratings } from './ratings/Ratings';
 import { boardFilters } from './views/boardFilters';
 import { boardSource } from './views/boardSource';
@@ -128,6 +129,40 @@ export function Workspace(props: SessionOptions) {
       </div>
     );
   const disabled = locked || readOnly;
+  if (view === LISTS)
+    return (
+      <div ref={theme} className="tm-root">
+        {sidebar}
+        <LibraryDialogs browser={browser} />
+        <main>
+          {error && (
+            <div className="tm-error" role="alert">
+              {error}
+              <ActionButton title="Reload" glyph="Sync" disabled={locked} onClick={reload} />
+            </div>
+          )}
+          {library && (
+            <ListBoard
+              key={session.attempt}
+              kind={kind}
+              title={title}
+              library={library}
+              lead={
+                <Fragment>
+                  {browser.expand}
+                  {browser.hidden && (
+                    <LibraryButton title="Library home" glyph="home" onClick={() => browser.navigate(path)} />
+                  )}
+                </Fragment>
+              }
+              open={(id: string) => browser.open({ id, group: kind } as any)}
+              reload={reload}
+            />
+          )}
+        </main>
+        {editor}
+      </div>
+    );
 
   return (
     <div ref={theme} className="tm-root">

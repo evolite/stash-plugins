@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from '@shared/stash';
 import { rpc } from '../api';
-import { errorText, type Move } from '../model';
+import { errorText, LISTS, type Move } from '../model';
 import { filterKey } from '../views/filterKey';
 import { matching, REST, restFilters } from '../views/matching';
 import { rankPath, viewPath, type Selection } from '../views/navigation';
@@ -79,7 +79,7 @@ export function useBoardSession({ selection, home, history, library, setLibrary 
       const { snapshot, ...lib } = await rpc({ op: 'library', kind, view, snapshot: view === 'all' }, signal);
       if (signal.aborted) return;
       setLibrary(lib);
-      if (home) return;
+      if (home || view === LISTS) return;
       const found =
         view === REST
           ? { filters: restFilters(lib.views, kind) }

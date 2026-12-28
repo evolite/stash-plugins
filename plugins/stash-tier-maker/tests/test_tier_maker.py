@@ -113,6 +113,66 @@ class BoardTest(unittest.TestCase):
         self.call('move', item='2', tier='S', anchor='1')
         self.assertEqual(self.call('scores')['scores'], {'1': first['2'], '2': first['1']})
 
+    def rank_list(self, view, tier, **args):
+        rev = self.store.tiers('scenes')[0]
+        return self.call('rankList', view=view, tier=tier, rev=rev, **args)
+
+    def test_ranked_lists_weigh_by_strength_instead_of_size(self):
+        saved = self.call('saveView', name='Minor', filters={})['id']
+        self.open([1, 2])
+        self.call('move', item='1', tier='S')
+        self.call('move', item='2', tier='F')
+        self.open([1, 3], saved)
+        self.call('move', item='1', tier='D')
+        by_size = self.call('scores')['scores']
+        self.assertEqual(self.call('listBoard')['strengths'], {})
+        with self.store.db:
+            self.store.db.execute("INSERT INTO list_boards VALUES('scenes',?)", (tiers.encode(
+                [dict(tiers.LIST_DEFAULTS[0], low=99), dict(tiers.LIST_DEFAULTS[5], low=29)]),))
+        result = self.rank_list(MAIN['scenes'], 'S')
+        self.rank_list(saved, 'F')
+        self.assertEqual(result['strengths'], {MAIN['scenes']: 100})
+        strengths = self.call('listBoard')['strengths']
+        self.assertEqual(strengths, {MAIN['scenes']: 100, saved: 99})
+        self.assertNotEqual(self.call('scores')['scores'], by_size)
+
+    def test_a_weak_list_cannot_take_an_item_far_from_the_middle(self):
+        other = self.call('saveView', name='Minor', filters={})['id']
+        with self.store.db:
+            # Each list's only card lands on its band's midpoint: 95 and 50.
+            self.store.db.execute("UPDATE boards SET tiers=? WHERE kind='scenes'", (tiers.encode(
+                [dict(id='S', name='S', color='#ff0000', low=90),
+                 dict(id='D', name='D', color='#00ff00', low=10),
+                 dict(id='F', name='F', color='#0000ff', low=0)]),))
+        self.open([1])
+        self.call('move', item='1', tier='S')
+        value = lambda: self.store.values('scenes')['1']
+        self.assertEqual(value(), 95)
+        self.rank_list(other, 'S')
+        # An unplaced list counts at 60%, around the middle of 0–100.
+        self.assertAlmostEqual(value(), 50 + .6 * 45)
+        self.rank_list(MAIN['scenes'], 'S')
+        self.assertAlmostEqual(value(), 50 + .925 * 45)
+        self.open([1], other)
+        self.call('move', item='1', tier='D')
+        strong, weak = 1.0, .925
+        self.rank_list(MAIN['scenes'], 'S', anchor=other)
+        self.assertEqual(self.call('listBoard')['rows']['S'], [MAIN['scenes'], other])
+        self.assertAlmostEqual(value(), (strong * (50 + strong * 45) + weak * 50) / (strong + weak))
+
+    def test_list_places_survive_tier_edits_and_leave_with_their_list(self):
+        saved = self.call('saveView', name='Gone', filters={})['id']
+        self.rank_list('rest', 'F')
+        rev = self.rank_list(saved, 'F')['rev']
+        self.assertRaises(ValueError, self.call, 'rankList', view=saved, tier='S', rev=rev - 1)
+        keep = tiers.LIST_DEFAULTS[:5]
+        self.assertRaises(ValueError, self.call, 'configureLists', tiers=keep, rev=rev)
+        board = self.call('configureLists', tiers=keep, destinations={'F': 'D'}, rev=rev)
+        self.assertEqual(board['rows']['D'], ['rest', saved])
+        self.call('deleteView', id=saved, view=MAIN['scenes'])
+        self.assertEqual(self.call('listBoard')['rows']['D'], ['rest'])
+        self.assertEqual(self.call('listBoard', kind='performers')['strengths'], {})
+
     def test_a_copied_list_waits_for_its_first_open_to_drop_outsiders(self):
         self.open([1, 2, 3])
         for key in '123':

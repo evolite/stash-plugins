@@ -1,4 +1,4 @@
-import { isKind, type Kind } from '../model';
+import { isKind, LISTS, type Kind } from '../model';
 import { validBoardRules } from './boardFilters';
 import { filterKey } from './filterKey';
 import { genderLabels } from './genders';
@@ -66,6 +66,7 @@ export function readView({
   if (!isKind(kind) || rest.length) return null;
   const tier = new URLSearchParams(search).get('tier');
   const focus = tier ? { tier } : {};
+  if (view === LISTS) return { kind, view, filters: {} };
   if (view === 'all' || view === REST || savedId.test(view)) {
     const target = /^#item=([1-9]\d{0,18})$/.exec(hash)?.[1];
     return { kind, view, filters: {}, target, ...focus };

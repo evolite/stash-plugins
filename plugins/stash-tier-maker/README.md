@@ -65,6 +65,19 @@ Temporary searches include their filter values after `#` in the URL. Anyone with
 
 Scene, performer and studio cards across Stash show each item's overall standing: the tier whose band its combined score falls in, the score, how far the Stash rating is behind it, and a dot for each list it is on, up to five. Click the badge for its tier and rank in every list. Items on no list show **?**.
 
+## Rank your tier lists
+
+**Rank lists**, under each section, ranks the tier lists themselves, Unsorted included. Drag a list into a tier, or back to **Not placed**. Click one to open it.
+
+A list's tier and place give it a strength:
+
+- A stronger list counts for more in an item's combined rating. List size no longer matters.
+- Strength also limits how far from the middle a list can take an item. The middle is halfway between the lowest rating tier and 10. With the usual tiers, a 9.5 on a 30% list counts as 7.8, and a 4.5 counts as 6.3.
+- Lists start as S 85–100%, A 70–85, B 55–70, C 40–55, D 25–40 and F 10–25. The leftmost list in a tier gets the top of its band. **Edit tiers** changes them.
+- A list you have not placed counts at 60%.
+
+Until you place a list, ratings work as before: bigger lists count more and nothing is pulled toward the middle. Stash ratings change only when you apply **Review ratings…** or rank an item from its own page. There is no undo here; drag the list back.
+
 ## Edit tiers and apply ratings
 
 Use **Edit tiers** to change labels, colors and order. Tiers are shared by every list of the same kind. Removing a populated tier requires a destination. Editing tiers preserves placements and clears the move history.
@@ -79,7 +92,7 @@ Each tier has its own band of ratings: it starts at the tier's lowest rating and
 - **Remove a tier:** its neighbors share its band. The top or bottom tier just gives its band up.
 - **Reorder:** bands stay where they are.
 
-An item's Stash rating averages its score from every list it is on, each list counting in proportion to its size.
+An item's Stash rating averages its score from every list it is on, each list counting in proportion to its size, or to its strength once you [rank your tier lists](#rank-your-tier-lists).
 
 **Review ratings…** previews those combined ratings: for everything ranked from **All**, or for just the list or tier you open it from. Only confirming the preview writes Stash ratings. Placing an item from its own page writes that item's rating; the others move only when you apply a review.
 

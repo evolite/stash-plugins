@@ -15,8 +15,6 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 BATCH = 25
 GAP = 1 << 32
-# A combined score leans toward the middle by this many items, so a list with a
-# handful of cards cannot push a rating to either end.
 COMMON_SORTS = {"o_counter", "play_count", "play_duration", "rating", "created_at"}
 SORTS = {
     "scenes": COMMON_SORTS | {"title", "date", "last_played_at"},
@@ -30,6 +28,10 @@ DEFAULTS = [
     for name, color in zip("SABCDF",
         ("#ff8282", "#ffb77a", "#ffe083", "#bdea8a", "#75d9a1", "#83c6fa"))
 ]
+# Lists can be ranked too. Here a tier's floor is a list's strength, in percent.
+LIST_DEFAULTS = [dict(tier, low=low) for tier, low in zip(DEFAULTS, (85, 70, 55, 40, 25, 10))]
+# The strength of a list left unplaced while others have been placed.
+UNPLACED = 60
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS boards(kind TEXT PRIMARY KEY, rev INTEGER, tiers TEXT, history TEXT);
 CREATE TABLE IF NOT EXISTS placements(
@@ -52,6 +54,9 @@ CREATE TABLE IF NOT EXISTS candidate_orders(
  kind TEXT, view TEXT, ordering TEXT, PRIMARY KEY(kind,view));
 CREATE TABLE IF NOT EXISTS skip_history(
  kind TEXT, view TEXT, steps TEXT, PRIMARY KEY(kind,view));
+CREATE TABLE IF NOT EXISTS list_boards(kind TEXT PRIMARY KEY, tiers TEXT);
+CREATE TABLE IF NOT EXISTS list_ranks(
+ kind TEXT, view TEXT, tier TEXT, pos INTEGER, PRIMARY KEY(kind,view));
 PRAGMA user_version=2;
 """
 
@@ -242,6 +247,7 @@ class Store:
                     self.query("DELETE FROM skip_history WHERE view=?", ident)
                     self.query("DELETE FROM placements WHERE view=?", ident)
                     self.query("DELETE FROM unpruned WHERE view=?", ident)
+                    self.query("DELETE FROM list_ranks WHERE kind=? AND view=?", kind, ident)
                 self.query(f"DELETE FROM {table} WHERE id=?", ident)
             elif folder:
                 if ident:
@@ -354,21 +360,103 @@ class Store:
 
     def values(self, kind, lists=None):
         """Each item's unrounded rating100: its place in its tier picks the point
-        in that tier's band, averaged over lists by their size."""
+        in that tier's band, averaged over the lists that hold it.
+
+        Until the lists themselves are ranked, a list counts by its size. After
+        that it counts by its strength, which also limits how far from the middle
+        it can take an item."""
         tiers = self.tiers(kind)[1]
+        strengths = self.strengths(kind)
+        middle = (tiers[-1]["low"] + 100) / 2
         totals = {}
-        for rows in (self.rankings(kind) if lists is None else lists).values():
+        for view, rows in (self.rankings(kind) if lists is None else lists).items():
             held = Counter(row[0] for row in rows)
             place = Counter()
+            strength = strengths and strengths.get(view, UNPLACED) / 100
             for level, _, key, _ in rows:
                 within = (held[level] - place[level] - 0.5) / held[level]
                 place[level] += 1
                 low, high = tiers[level]["low"], tiers[level - 1]["low"] if level else 100
+                score = low + within * (high - low)
+                weight = len(rows)
+                if strengths:
+                    weight, score = strength, middle + strength * (score - middle)
                 total = totals.setdefault(key, [0, 0])
-                # A bigger list says more about where an item belongs.
-                total[0] += len(rows) * (low + within * (high - low))
-                total[1] += len(rows)
+                total[0] += weight * score
+                total[1] += weight
         return {key: points / weight for key, (points, weight) in totals.items()}
+
+    def list_tiers(self, kind):
+        stored = self.one("SELECT tiers FROM list_boards WHERE kind=?", kind)
+        return json.loads(stored[0]) if stored else LIST_DEFAULTS
+
+    def list_rows(self, kind, tiers):
+        rows = {tier["id"]: [] for tier in tiers}
+        for view, tier in self.query("SELECT view,tier FROM list_ranks WHERE kind=? ORDER BY pos", kind):
+            if tier in rows:
+                rows[tier].append(view)
+        return rows
+
+    def strengths(self, kind):
+        """Percent per placed list, or None while no list has been placed. The
+        leftmost list of a tier gets the top of its band."""
+        tiers = self.list_tiers(kind)
+        rows = self.list_rows(kind, tiers)
+        result = {}
+        for level, tier in enumerate(tiers):
+            held = rows[tier["id"]]
+            low, high = tier["low"], tiers[level - 1]["low"] if level else 100
+            for place, view in enumerate(held):
+                result[view] = low + (len(held) - place) / len(held) * (high - low)
+        return result or None
+
+    def list_board(self, kind):
+        """The ranking of the lists, and the items as it leaves them."""
+        rev, item_tiers = self.tiers(kind)
+        tiers = self.list_tiers(kind)
+        return dict(rev=rev, tiers=tiers, rows=self.list_rows(kind, tiers),
+                    strengths=self.strengths(kind) or {}, unplaced=UNPLACED,
+                    overall=dict(self.overall(kind, item_tiers), rev=rev))
+
+    def write_list_rows(self, kind, rows):
+        self.query("DELETE FROM list_ranks WHERE kind=?", kind)
+        self.db.executemany("INSERT INTO list_ranks VALUES(?,?,?,?)",
+                            [(kind, view, tier, pos) for tier, views in rows.items()
+                             for pos, view in enumerate(views)])
+
+    def change_lists(self, kind, a):
+        rev, tiers, history = self.one("SELECT rev,tiers,history FROM boards WHERE kind=?", kind)
+        need(rev == a.get("rev"), "This board changed in another tab. Reload before continuing.")
+        ranked = self.list_tiers(kind)
+        rows = self.list_rows(kind, ranked)
+        if a["op"] == "rankList":
+            view, target = a["view"], a.get("tier")
+            need(view == REST or self.one("SELECT 1 FROM views WHERE kind=? AND id=?", kind, view),
+                 "Tier list was removed.")
+            need(target is None or target in rows, "Unknown tier.")
+            for views in rows.values():
+                if view in views:
+                    views.remove(view)
+            if target is not None:
+                views, anchor = rows[target], a.get("anchor")
+                need(anchor is None or anchor in views, "That placement has changed. Reload the board.")
+                index = views.index(anchor) + bool(a.get("after")) if anchor else len(views)
+                views.insert(index, view)
+        else:
+            ranked = validate_tiers(a["tiers"])
+            keep = {tier["id"] for tier in ranked}
+            kept = {key: views for key, views in rows.items() if key in keep}
+            for key, views in rows.items():
+                if key in keep or not views:
+                    continue
+                dest = a.get("destinations", {}).get(key)
+                need(dest in keep, "Select a destination for every populated tier you remove.")
+                kept.setdefault(dest, []).extend(views)
+            rows = kept
+            self.query("INSERT OR REPLACE INTO list_boards VALUES(?,?)", kind, encode(ranked))
+        self.write_list_rows(kind, rows)
+        self.save_board(kind, rev, json.loads(tiers), json.loads(history))
+        return self.list_board(kind)
 
     def card_tiers(self, kind, ids):
         """Each card's standing by combined score among everything scored."""
@@ -583,7 +671,7 @@ class Store:
 
     def request(self, a, conn=None):
         with self.lock, self.db:
-            self.db.execute("BEGIN" if a.get("op") in ("cardTiers", "rankContext", "revision", "scores") else "BEGIN IMMEDIATE")
+            self.db.execute("BEGIN" if a.get("op") in ("cardTiers", "rankContext", "revision", "scores", "listBoard") else "BEGIN IMMEDIATE")
             result = self.dispatch(a, check=bool(conn))
         if not isinstance(result, PlacementCheck):
             return result
@@ -600,6 +688,10 @@ class Store:
         need(isinstance(kind, str) and kind in SORTS, "Unknown board.")
         if op == "cardTiers":
             return self.card_tiers(kind, a.get("ids"))
+        if op == "listBoard":
+            return self.list_board(kind)
+        if op in ("rankList", "configureLists"):
+            return self.change_lists(kind, a)
         if op == "setTier":
             return self.set_tier(kind, a)
         if op == "rankContext":

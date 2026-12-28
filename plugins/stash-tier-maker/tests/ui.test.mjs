@@ -23,12 +23,18 @@ test('the home route reads the library without matching candidates or opening a 
   const browser=pane.props.browser;
   assert.equal(browser.config.path.performers,'a');
   assert.deepEqual(Array.from(browser.config.groups,g=>g.fixed.map(x=>x.name).join()),
-    ['All scenes,Unsorted scenes','All performers,Unsorted performers','All studios,Unsorted studios']);
+    ['All scenes,Unsorted scenes,Rank lists','All performers,Unsorted performers,Rank lists',
+      'All studios,Unsorted studios,Rank lists']);
   const cleanup=effect();
   await new Promise(setImmediate);
   cleanup();
   assert.ok(saved);
   assert.deepEqual(calls, [{op:'library',kind:'scenes',view:'',snapshot:false}]);
+});
+test('the list ranking route reads the library without opening a candidate board', () => {
+  const selection = t.readView({ pathname: t.viewPath('performers', 'lists'), hash: '' });
+  assert.equal(selection.view, 'lists');
+  assert.equal(selection.kind, 'performers');
 });
 function boardReply(data) {
   return { ok: true, json: async () => ({ data: { runPluginOperation: data } }) };

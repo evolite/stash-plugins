@@ -1,5 +1,7 @@
 export const kinds = ['scenes', 'performers', 'studios'] as const;
 export type Kind = (typeof kinds)[number];
+// The route that ranks the tier lists themselves.
+export const LISTS = 'lists';
 export const isKind = (value: string): value is Kind => kinds.some((kind) => kind === value);
 const labels = { scenes: 'Scene', performers: 'Performer', studios: 'Studio' };
 // `value` exists only on the score rows of a focused tier, never on a real one.

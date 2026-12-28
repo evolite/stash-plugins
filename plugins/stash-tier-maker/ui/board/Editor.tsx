@@ -4,7 +4,11 @@ import { score, type Tier } from '../model';
 import { addBelow, addTier, bandTop, removeTier, swapTiers } from './bands';
 import { api, createElement, useState } from '@shared/stash';
 
-export function Editor({ board, save, close }: any) {
+// The tiers of ranked lists span strengths in percent, not ratings.
+export function Editor({ board, save, close, percent = false }: any) {
+  const scale = percent ? 1 : 10;
+  const shown = (n: number) => (percent ? n + '%' : score(n));
+  const bound = percent ? 'strength' : 'rating';
   const [tiers, set] = useState(board.tiers),
     [dest, setDest] = useState<Record<string, string>>({});
   const change = (i: number, fields: any) =>
@@ -57,16 +61,16 @@ export function Editor({ board, save, close }: any) {
               className="text-input"
               type="number"
               min={0}
-              max={9.9}
-              step={0.1}
-              defaultValue={score(t.low)}
+              max={percent ? 99 : 9.9}
+              step={percent ? 1 : 0.1}
+              defaultValue={percent ? t.low : score(t.low)}
               onBlur={(e: React.FocusEvent<HTMLInputElement>) =>
-                e.target.value && change(i, { low: Math.round(Number(e.target.value) * 10) })
+                e.target.value && change(i, { low: Math.round(Number(e.target.value) * scale) })
               }
-              aria-label={'Lowest rating in ' + t.name}
-              title={'Lowest rating in ' + t.name}
+              aria-label={'Lowest ' + bound + ' in ' + t.name}
+              title={'Lowest ' + bound + ' in ' + t.name}
             />
-            <small className="tm-band-top">{'to ' + score(bandTop(tiers, i))}</small>
+            <small className="tm-band-top">{'to ' + shown(bandTop(tiers, i))}</small>
             <ActionButton
               title={'Add above ' + t.name}
               glyph="Plus"
@@ -101,7 +105,7 @@ export function Editor({ board, save, close }: any) {
       <ActionButton title="Add tier below" glyph="Plus" onClick={() => set(addBelow(tiers))} />
       {missing.map((t: Tier) => (
         <label key={t.id}>
-          {'Move ' + board.rows[t.id].length + ' cards from ' + t.name + ' to'}
+          {'Move ' + board.rows[t.id].length + (percent ? ' lists' : ' cards') + ' from ' + t.name + ' to'}
           <Form.Control
             as="select"
             className="input-control"
@@ -118,7 +122,7 @@ export function Editor({ board, save, close }: any) {
           </Form.Control>
         </label>
       ))}
-      {!ordered && <p role="alert">Each tier’s lowest rating must be below the one above it.</p>}
+      {!ordered && <p role="alert">{'Each tier’s lowest ' + bound + ' must be below the one above it.'}</p>}
       {ordered && !valid && <p role="alert">Check tier names and destinations.</p>}
     </Modal>
   );
